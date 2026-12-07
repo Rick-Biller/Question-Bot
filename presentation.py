@@ -96,3 +96,19 @@ def role_ping_warnings(ch,roles):
         elif not role.mentionable and not permissions.mention_everyone:
             warnings.append(f'{role.name} cannot ping: enable role mentions or give the bot Mention All Roles in this channel.')
     return warnings
+
+
+def progress_text(stats,state):
+    total=sum(not q['deleted'] and q['enabled'] for q in state['questions'].values())
+    explored=len({p['qid'] for p in state['posts'].values() if state['questions'].get(str(p['qid']),{}).get('enabled') and not state['questions'].get(str(p['qid']),{}).get('deleted')})
+    pct=100*explored/max(total,1);filled=min(10,int(pct/10))
+    bar='▰'*filled+'▱'*(10-filled)
+    sc=state['schedule'];status=sc['status'].replace('_',' ').title()
+    lines=['**📊 Your Progress**',f'**{bar}  {pct:.1f}%**',f'{explored} of {total} enabled questions explored', '',
+           '**📅 Schedule**',f'{status} • {stats["remaining_days"]} days remaining','',
+           '**💬 Your questions**',f'Posted: **{stats["posted"]}**  |  Available: **{stats["available"]}**',
+           f'✅ Answered: **{stats["answered"]}**  |  ⏳ Unanswered: **{stats["unanswered"]}**']
+    if stats['unknown']:lines.append(f'❔ Not tracked: **{stats["unknown"]}**')
+    if 'both_answered' in stats:lines.append(f'🤝 Both answered: **{stats["both_answered"]}**')
+    lines.extend(['', '**📌 Other activity**', f'🔄 Replaced: **{stats["replaced"]}**  |  🕒 Postponed: **{stats["postponed"]}**', f'🚩 Uncomfortable: **{stats["uncomfortable"]}**', f'⭐ Favorites: **{stats["favorites"]}**  |  🔖 Saved: **{stats["saved"]}**','', '-# Answer counts reflect opt-in reply tracking, not ordinary conversations.'])
+    return '\n'.join(lines)

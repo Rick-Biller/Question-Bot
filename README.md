@@ -1,4 +1,22 @@
-# v2.7 — Simpler personal menu and question resets (current)
+# v2.8 — Clean personal menu, progress and full post reset (current)
+
+## Upgrade
+Back up PostgreSQL, redeploy this complete package as one worker with the existing Railway variables. No database recreation or seed change. Existing data is retained until you explicitly confirm a reset. The state migration adds a persistent reset cleanup queue.
+
+## Personal menu
+`/menu` and the question shortcut now have three primary sections: My Questions, My Saved Items, My Progress. Main heart titles stay as before; selected buttons and section headings use relevant emojis and standard Discord button colors. No Privacy & Data button on the home screen. Necessary participant controls remain under My Questions → Answer Settings, including reply tracking, skip-history sharing, owner collection access and personal-data deletion. Progress shows a percentage bar, explored questions, remaining schedule days, available pool, personal answer counts, replaced/postponed/uncomfortable counts, favorites and saved items. Untracked answers are marked unknown, not counted as unanswered. No relationship scoring or monitoring added.
+
+## Full question reset
+`/owner` → Questions → Reset Questions → Choose Questions or Reset All Posted. Confirm only after reviewing the warning. A reset now removes all stored post occurrences for each selected question, linked reply references, bookmarks/favorites for those posts, skip/vote/decline history, and postponement holds. This includes old post history previously recycled using v2.7. Reset All Posted also clears the allocation counts if no posts remain. Reset preserves current question wording, disabled/deleted status, custom settings, permissions, participant consent, audit logs, next scheduled date and remaining schedule days. Reset does not start or restart the schedule. Disabled/deleted questions remain unavailable. Pending sends or unresolved replacements must be resolved first.
+
+Original bot-authored question messages are queued for deletion, including all occurrences of selected questions. The queue is saved before deletion and processed by the running bot, one eligible item per refresh cycle (about three seconds, subject to Discord rate limits). Failures retry with backoff; the Reset Questions screen shows the remaining queue count, and Railway logs report deletion failures. The bot verifies the message author before deleting, and never deletes participants' reply messages. Already missing bot messages count as successful cleanup. Existing downloaded files, Discord reply messages and previous audit messages are not erased. No additional Discord permissions are intended for deleting the bot's own messages; the existing channel access must remain available.
+
+## Verification
+192 local tests pass (179 retained/updated for the requested behavior, 13 new). Python compilation and unchanged question seeds verified. The tests use SQLite and simulated Discord objects, not actual Discord or PostgreSQL. Test in a private channel with nonessential questions before resetting your live history. Check the remaining cleanup count and Railway logs if old messages remain. No deployment performed.
+
+---
+
+# v2.7 — Simpler personal menu and rotation-only resets (historical)
 
 ## Upgrade
 Back up the existing database, replace the source with this ZIP, redeploy one Railway worker, and reopen `/menu` or `/owner`. No new variables, schema migration or question seed changes. Preserve the existing database.

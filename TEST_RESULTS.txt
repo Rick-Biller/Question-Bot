@@ -166,10 +166,10 @@ test_form_title_is_plain (test_v26.ThemeScope.test_form_title_is_plain) ... ok
 test_home_buttons_and_group_pages_are_plain (test_v26.ThemeScope.test_home_buttons_and_group_pages_are_plain) ... ok
 test_main_titles_and_default_question_title (test_v26.ThemeScope.test_main_titles_and_default_question_title) ... ok
 test_pending_and_queued_replacements_block_reset (test_v27.ResetCore.test_pending_and_queued_replacements_block_reset) ... ok
-test_reset_all_preserves_disabled_deleted_and_new_questions (test_v27.ResetCore.test_reset_all_preserves_disabled_deleted_and_new_questions) ... ok
+test_reset_all_clears_history_without_reenabling_disabled_deleted (test_v27.ResetCore.test_reset_all_clears_history_without_reenabling_disabled_deleted) ... ok
 test_reset_persists_and_question_can_be_posted_again (test_v27.ResetCore.test_reset_persists_and_question_can_be_posted_again) ... ok
-test_reset_postponed_releases_hold_and_preserves_history (test_v27.ResetCore.test_reset_postponed_releases_hold_and_preserves_history) ... ok
-test_reset_selected_preserves_everything_except_rotation (test_v27.ResetCore.test_reset_selected_preserves_everything_except_rotation) ... ok
+test_reset_postponed_releases_hold_and_clears_selected_history (test_v27.ResetCore.test_reset_postponed_releases_hold_and_clears_selected_history) ... ok
+test_reset_selected_clears_only_selected_post_data (test_v27.ResetCore.test_reset_selected_clears_only_selected_post_data) ... ok
 test_confirmed_reset_records_action_and_keeps_schedule (test_v27.ResetExecute.test_confirmed_reset_records_action_and_keeps_schedule) ... ok
 test_unconfirmed_reset_does_not_mutate_or_log (test_v27.ResetExecute.test_unconfirmed_reset_does_not_mutate_or_log) ... ok
 test_all_reset_freezes_confirmed_ids_and_does_not_post (test_v27.ResetMenus.test_all_reset_freezes_confirmed_ids_and_does_not_post) ... ok
@@ -177,8 +177,21 @@ test_personal_privacy_and_history_are_reachable_without_management (test_v27.Res
 test_reset_denied_without_permission (test_v27.ResetMenus.test_reset_denied_without_permission) ... ok
 test_reset_search_matches_id_and_text (test_v27.ResetMenus.test_reset_search_matches_id_and_text) ... ok
 test_reset_selection_persists_across_pages_and_cancel (test_v27.ResetMenus.test_reset_selection_persists_across_pages_and_cancel) ... ok
+test_already_deleted_is_success (test_v28.Cleanup.test_already_deleted_is_success) ... ok
+test_delete_bot_message_and_clear_queue (test_v28.Cleanup.test_delete_bot_message_and_clear_queue) ... ok
+test_failure_backoff_and_retry (test_v28.Cleanup.test_failure_backoff_and_retry) ... ok
+test_never_delete_participant_message (test_v28.Cleanup.test_never_delete_participant_message) ... ok
+test_queue_persists_in_database (test_v28.Cleanup.test_queue_persists_in_database) ... ok
+test_compact_home_color_and_emoji (test_v28.MenuStyle.test_compact_home_color_and_emoji) ... ok
+test_reset_confirmation_warns_about_deletion (test_v28.MenuStyle.test_reset_confirmation_warns_about_deletion) ... ok
+test_migration_adds_cleanup_without_resetting_existing_data (test_v28.ResetHistory.test_migration_adds_cleanup_without_resetting_existing_data) ... ok
+test_multiple_occurrences_reset_and_progress_zero (test_v28.ResetHistory.test_multiple_occurrences_reset_and_progress_zero) ... ok
+test_only_selected_collections_and_replies_removed (test_v28.ResetHistory.test_only_selected_collections_and_replies_removed) ... ok
+test_previously_recycled_history_can_be_reset (test_v28.ResetHistory.test_previously_recycled_history_can_be_reset) ... ok
+test_progress_report_is_formatted_and_honest (test_v28.ResetHistory.test_progress_report_is_formatted_and_honest) ... ok
+test_reset_replacement_preserves_other_post_closed_state (test_v28.ResetHistory.test_reset_replacement_preserves_other_post_closed_state) ... ok
 
 ----------------------------------------------------------------------
-Ran 179 tests in 1.219s
+Ran 192 tests in 1.507s
 
 OK

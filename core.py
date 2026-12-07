@@ -15,7 +15,7 @@ SEED=Path(__file__).with_name('questions.json')
 def normalized(s):
     return ' '.join(re.findall(r'\w+',unicodedata.normalize('NFKC',s).casefold().replace('’',"'").replace("'",'')))
 def fresh():
-    return {'questions':{str(q['id']):dict(q,used=False,enabled=True,deleted=False) for q in json.loads(SEED.read_text())},'posts':{},'replies':{},'declines':{},'skip_events':[],'skip_share':{},'collections':{},'collection_share':{},'postponed':{},'consent':{},'share':{},'grants':{},'logs':[], 'settings':{**presentation.DEFAULTS,'skip_mode':'one','weights':dict(DEFAULT_WEIGHTS),'days':30,'per_day':1,'time':'00:01','zone':'America/New_York','channel':0,'notify':0,'log_channel':0,'title':'🩷Question of the Day💙','color':'3478F6','mode':'embed','users':[],'roles':[]},'schedule':{'status':'stopped','remaining':0,'due':None,'sent':0,'counts':{},'last':None},'pending':None,'notice':None}
+    return {'questions':{str(q['id']):dict(q,used=False,enabled=True,deleted=False) for q in json.loads(SEED.read_text())},'posts':{},'reset_cleanup':{},'replies':{},'declines':{},'skip_events':[],'skip_share':{},'collections':{},'collection_share':{},'postponed':{},'consent':{},'share':{},'grants':{},'logs':[], 'settings':{**presentation.DEFAULTS,'skip_mode':'one','weights':dict(DEFAULT_WEIGHTS),'days':30,'per_day':1,'time':'00:01','zone':'America/New_York','channel':0,'notify':0,'log_channel':0,'title':'🩷Question of the Day💙','color':'3478F6','mode':'embed','users':[],'roles':[]},'schedule':{'status':'stopped','remaining':0,'due':None,'sent':0,'counts':{},'last':None},'pending':None,'notice':None}
 
 class Store:
     """Single worker; SQLite on durable volume or PostgreSQL with a session advisory lock."""
@@ -43,7 +43,7 @@ def migrate(s):
     """Apply versioned seed changes without overwriting custom edits or post snapshots."""
     changed=False
     if 'declines' not in s:s['declines']={};changed=True
-    for key,default in [('skip_events',[]),('skip_share',{}),('collections',{}),('collection_share',{}),('postponed',{})]:
+    for key,default in [('reset_cleanup',{}),('skip_events',[]),('skip_share',{}),('collections',{}),('collection_share',{}),('postponed',{})]:
         if key not in s:s[key]=default;changed=True
     if 'skip_mode' not in s['settings']:s['settings']['skip_mode']='one';changed=True
     if s['settings'].get('title')=='💙 Question of the Day':s['settings']['title']='🩷Question of the Day💙';changed=True
@@ -261,25 +261,43 @@ def postpone(s,post,user,channel,participants,days,now):
     return 'queued'
 
 def reset_candidates(s):
-    """IDs of used, enabled questions that can safely re-enter rotation."""
+    """Reset all posted occurrences, including earlier rotation-only resets."""
     queued={str(p['qid']) for p in s['posts'].values() if p.get('replacement_requested')}
+    historical={str(p['qid']) for p in s['posts'].values()}
     pending=s.get('pending');eligible=[];blocked=[]
     for key,q in s['questions'].items():
-        if not q['used'] or q['deleted']:continue
-        (blocked if not q['enabled'] or key in queued or pending else eligible).append(key)
+        if not q['used'] and key not in historical:continue
+        (blocked if key in queued or pending else eligible).append(key)
     return eligible,blocked
 
 def recycle_question(s,q):
-    if str(q['id']) not in reset_candidates(s)[0]:return False
-    s['postponed'].pop(str(q['id']),None);q['used']=False;return True
+    return bool(reset_questions(s,[q['id']])[0])
 
 def reset_questions(s,targets=None):
+    """Remove bot post history and associated metadata; queue only bot-message deletions."""
     eligible,blocked=reset_candidates(s);requested=None if targets is None else {str(q) for q in targets}
     chosen=[q for q in eligible if requested is None or q in requested]
+    removed={pid:p for pid,p in s['posts'].items() if str(p['qid']) in chosen}
+    cleanup=s.setdefault('reset_cleanup',{})
+    for pid,p in removed.items():
+        cleanup[pid]={'channel':p['channel'],'attempts':0,'retry_at':None}
+        s['posts'].pop(pid);s['declines'].pop(pid,None)
+    removed_replies={mid for mid,r in s['replies'].items() if r['post'] in removed}
+    for mid in removed_replies:s['replies'].pop(mid,None)
+    for uid,rows in s['collections'].items():
+        s['collections'][uid]={k:r for k,r in rows.items() if r['post'] not in removed and r.get('reply') not in removed_replies}
+    s['skip_events']=[e for e in s['skip_events'] if e['post'] not in removed]
+    for p in s['posts'].values():
+        if p.get('replacement_for') in removed:p.pop('replacement_for',None)
+        # Retain the fact that a surviving original was replaced, but not a link to the deleted post.
+        if p.get('replaced_by') in removed:p['replaced_by']='reset';p['replacement_removed']=True
     for key in chosen:
         s['postponed'].pop(key,None);s['questions'][key]['used']=False
+    if chosen and not s['posts']:
+        s['schedule']['counts']={};s['schedule']['last']=None
     skipped=len(blocked) if requested is None else len(requested-set(chosen))
     return chosen,skipped
+
 
 def collection_access(s,viewer,target,owner,participants):
     viewer,target,owner=str(viewer),str(target),str(owner);people={str(x) for x in participants}
@@ -322,7 +340,7 @@ def revisit(s,user,kind='all',query=''):
 
 def progress(s,user):
     rows=revisit(s,user);unique={p['qid'] for p in rows}
-    return {'posted':len(rows),'unique':len(unique),'available':len(available(s)),'remaining_days':s['schedule']['remaining'],'answered':sum('answered' in p['flags'] for p in rows),'unanswered':sum('unanswered' in p['flags'] for p in rows),'unknown':sum('unknown' in p['flags'] for p in rows),'replaced':sum('replaced' in p['flags'] for p in rows),'postponed':sum('postponed' in p['flags'] for p in rows),'favorites':sum(r['kind']=='favorite' for r in s['collections'].get(str(user),{}).values())}
+    return {'posted':len(rows),'unique':len(unique),'available':len(available(s)),'remaining_days':s['schedule']['remaining'],'answered':sum('answered' in p['flags'] for p in rows),'unanswered':sum('unanswered' in p['flags'] for p in rows),'unknown':sum('unknown' in p['flags'] for p in rows),'replaced':sum('replaced' in p['flags'] for p in rows),'postponed':sum('postponed' in p['flags'] for p in rows),'favorites':sum(r['kind']=='favorite' for r in s['collections'].get(str(user),{}).values()),'saved':sum(r['kind']=='remember' for r in s['collections'].get(str(user),{}).values()),'uncomfortable':sum('uncomfortable' in p['flags'] for p in rows)}
 
 def remove_bookmarks_for_message(s,mid):
     mid=str(mid)

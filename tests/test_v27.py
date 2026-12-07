@@ -10,19 +10,19 @@ NOW=datetime(2026,12,7,12,tzinfo=timezone.utc)
 
 class ResetCore(unittest.TestCase):
     def setUp(self):self.s=core.fresh()
-    def test_reset_selected_preserves_everything_except_rotation(self):
+    def test_reset_selected_clears_only_selected_post_data(self):
         s=self.s;core.start(s,30,NOW);q1=send(s,1,True);q2=send(s,2,True);s['consent']['9']=True;core.add_reply(s,91,1,9,123);core.bookmark(s,9,1,'favorite');core.bookmark(s,9,1,'remember',91);core.decline(s,1,9,123);core.skip_event(s,1,9,'uncomfortable')
-        before=deepcopy(s);chosen,skipped=core.reset_questions(s,[q1['id']]);self.assertEqual(chosen,[str(q1['id'])]);self.assertEqual(skipped,0);before['questions'][str(q1['id'])]['used']=False;self.assertEqual(s,before);self.assertIn(q1,core.available(s));self.assertNotIn(q2,core.available(s))
-    def test_reset_all_preserves_disabled_deleted_and_new_questions(self):
+        before=deepcopy(s);chosen,skipped=core.reset_questions(s,[q1['id']]);self.assertEqual(chosen,[str(q1['id'])]);self.assertEqual(skipped,0);self.assertEqual(s['schedule'],before['schedule']);self.assertEqual(set(s['posts']),{'2'});self.assertEqual(set(s['reset_cleanup']),{'1'});self.assertFalse(s['replies']);self.assertFalse(s['declines']);self.assertFalse(s['skip_events']);self.assertFalse(s['collections']['9']);self.assertEqual(s['consent'],before['consent']);self.assertIn(q1,core.available(s));self.assertNotIn(q2,core.available(s))
+    def test_reset_all_clears_history_without_reenabling_disabled_deleted(self):
         s=self.s;q1,q2,q3=[send(s,n) for n in range(1,4)];q2['enabled']=False;q3.update(enabled=False,deleted=True);new=deepcopy(next(q for q in s['questions'].values() if not q['used']))
-        chosen,skipped=core.reset_questions(s);self.assertEqual(chosen,[str(q1['id'])]);self.assertEqual(skipped,1);self.assertEqual(s['questions'][str(new['id'])],new);self.assertTrue(q2['used']);self.assertTrue(q3['used']);self.assertEqual(core.reset_questions(s),([],1))
+        chosen,skipped=core.reset_questions(s);self.assertEqual(set(chosen),{str(q['id']) for q in (q1,q2,q3)});self.assertEqual(skipped,0);self.assertEqual(s['questions'][str(new['id'])],new);self.assertFalse(q2['enabled']);self.assertTrue(q3['deleted']);self.assertFalse(q2['used']);self.assertFalse(q3['used']);self.assertFalse(s['posts']);self.assertEqual(core.reset_questions(s),([],0))
     def test_pending_and_queued_replacements_block_reset(self):
         s=self.s;q=send(s);self.assertEqual(core.request_replacement(s,1,9,123,{9,10}),'queued');self.assertEqual(core.reset_questions(s,[q['id']]),([],1));q2=send(s,2,original='1');s['pending']={'qid':3};self.assertEqual(core.reset_questions(s),([],2));s['pending']=None;self.assertEqual(set(core.reset_questions(s)[0]),{str(q['id']),str(q2['id'])})
-    def test_reset_postponed_releases_hold_and_preserves_history(self):
-        s=self.s;q=send(s);self.assertEqual(core.postpone(s,1,9,123,{9,10},None,NOW),'queued');send(s,2,original='1');before=deepcopy(s['posts']);self.assertEqual(core.reset_questions(s,[q['id']])[0],[str(q['id'])]);self.assertNotIn(str(q['id']),s['postponed']);self.assertEqual(s['posts'],before);self.assertIn(q,core.available(s))
+    def test_reset_postponed_releases_hold_and_clears_selected_history(self):
+        s=self.s;q=send(s);self.assertEqual(core.postpone(s,1,9,123,{9,10},None,NOW),'queued');send(s,2,original='1');before=deepcopy(s['posts']);self.assertEqual(core.reset_questions(s,[q['id']])[0],[str(q['id'])]);self.assertNotIn(str(q['id']),s['postponed']);self.assertEqual(set(s['posts']),{'2'});self.assertNotIn('replacement_for',s['posts']['2']);self.assertIn('1',s['reset_cleanup']);self.assertIn(q,core.available(s))
     def test_reset_persists_and_question_can_be_posted_again(self):
         with tempfile.TemporaryDirectory() as d:
-            store=core.Store(d+'/state.db');s=store.state;q=send(s);qid=str(q['id']);core.reset_questions(s,[qid]);store.save();store.close();store=core.Store(d+'/state.db');s=store.state;self.assertFalse(s['questions'][qid]['used']);self.assertIn('1',s['posts']);p={**s['posts']['1']};core.commit_post(s,p,2);self.assertTrue(s['questions'][qid]['used']);self.assertEqual(set(s['posts']),{'1','2'});store.close()
+            store=core.Store(d+'/state.db');s=store.state;q=send(s);qid=str(q['id']);p=deepcopy(s['posts']['1']);core.reset_questions(s,[qid]);store.save();store.close();store=core.Store(d+'/state.db');s=store.state;self.assertFalse(s['questions'][qid]['used']);self.assertNotIn('1',s['posts']);self.assertIn('1',s['reset_cleanup']);core.commit_post(s,p,2);self.assertTrue(s['questions'][qid]['used']);self.assertEqual(set(s['posts']),{'2'});store.close()
 
 class ResetMenus(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
@@ -38,7 +38,7 @@ class ResetMenus(unittest.IsolatedAsyncioTestCase):
     async def test_reset_denied_without_permission(self):
         other=Interaction(10);await mobile.reset_menu(other);self.assertIn('Permission denied',other.screen['content']);self.b.execute.assert_not_called()
     async def test_personal_privacy_and_history_are_reachable_without_management(self):
-        root=mobile.home_view(self.i);self.assertEqual({x.label for x in root.children},{'My Questions','My Saved Items','My Progress','Privacy & Data','Home','Close'});await next(x for x in root.children if x.label=='My Questions').callback(self.i);self.assertEqual({x.label for x in self.i.screen['view'].children},{'All Questions','Answered','Unanswered','Uncomfortable','Postponed','Skipped / Replaced','Export Answers','Home','Back','Close'});await self.click('Back');await self.click('Privacy & Data');self.assertTrue({'Reply Tracking','Skip History Sharing','Owner Collection Access','Delete My Saved Data'}<={x.label for x in self.i.screen['view'].children});await self.click('Reply Tracking');await self.click('Back');self.assertIn('Privacy & Data',self.i.screen['content']);self.b.execute.assert_not_called()
+        root=mobile.home_view(self.i);self.assertEqual({x.label for x in root.children},{'My Questions','My Saved Items','My Progress','Home','Close'});await next(x for x in root.children if x.label=='My Questions').callback(self.i);self.assertEqual({x.label for x in self.i.screen['view'].children},{'All Questions','Answered','Unanswered','Uncomfortable','Postponed','Skipped / Replaced','Export Answers','Answer Settings','Home','Back','Close'});await self.click('Answer Settings');self.assertTrue({'Reply Tracking','Skip History Sharing','Owner Collection Access','Delete My Saved Data'}<={x.label for x in self.i.screen['view'].children});await self.click('Reply Tracking');await self.click('Back');self.assertIn('Answer Settings',self.i.screen['content']);self.b.execute.assert_not_called()
 
 class ResetExecute(unittest.IsolatedAsyncioTestCase):
     async def test_confirmed_reset_records_action_and_keeps_schedule(self):

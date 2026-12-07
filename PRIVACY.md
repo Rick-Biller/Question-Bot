@@ -29,3 +29,7 @@ In vote mode both participants can see the aggregate count (0/2, 1/2, 2/2) on th
 
 ## v2.7 reset behavior
 Resetting questions changes their pool eligibility only; historical posts, permitted reply links, personal collections, skip events and consent remain. Existing owner/staff recycle grants control reset access. Reset logs include question IDs and counts, not private answers. Personal data deletion remains a separate participant-controlled action.
+
+
+## v2.8 update (supersedes v2.7 reset behavior)
+Personal tracking, sharing and deletion controls are under /menu → My Questions → Answer Settings. A confirmed owner/authorized staff question reset removes the selected questions' historical post metadata, related reply links, saved references, votes and skip actions for both participants, and queues bot-authored original posts for deletion. This does not delete either participant's Discord messages, previously downloaded exports, audit logs or database backups. Consent and sharing settings remain unchanged. The deletion queue contains only bot message and channel IDs, retry counts and timing until cleanup succeeds. Participants should be informed about this reset behavior before use.

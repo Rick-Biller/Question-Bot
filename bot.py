@@ -223,7 +223,7 @@ async def reconcile():
     # Reconcile a send with uncertain outcome. Fail closed if not provable; manual resolution in menu.
     matches=[]
     async for m in ch.history(limit=200,after=start,oldest_first=True):
-        if m.author.id!=client.user.id:continue
+        if m.author.id!=client.user.id or str(m.id) in s.get('reset_cleanup',{}):continue
         ok=presentation.matches(m,p)
         if ok:matches.append(m)
     if len(matches)==1:
@@ -322,11 +322,32 @@ async def ticker():
 @ticker.before_loop
 async def before():await client.wait_until_ready()
 
+async def cleanup_reset_post():
+    """Process one durable cleanup item. Never delete a participant's messages."""
+    queue=s.get('reset_cleanup',{});stamp=now()
+    pid=next((k for k,r in queue.items() if not r.get('retry_at') or datetime.fromisoformat(r['retry_at'])<=stamp),None)
+    if pid is None:return
+    item=queue[pid]
+    try:
+        ch=await channel(item['channel'],private=False)
+        msg=await ch.fetch_message(int(pid))
+        if msg.author.id!=client.user.id:raise ValueError('Reset cleanup refused to delete a non-bot message')
+        await msg.delete()
+    except discord.NotFound:pass
+    except Exception:
+        item['attempts']+=1
+        item['retry_at']=(stamp+timedelta(seconds=min(3600,30*2**min(item['attempts'],7)))).isoformat()
+        logging.exception('Reset cleanup failed for message %s; will retry',pid)
+        await persist();return
+    queue.pop(pid,None);view_refresh_queue.pop(pid,None)
+    await persist()
+
 @tasks.loop(seconds=3)
 async def button_refresh():
     # One stored post per pass; avoid a burst of edits and repair stale layouts after restart.
-    if not client.is_ready() or not view_refresh_queue:return
+    if not client.is_ready():return
     async with lock:
+        await cleanup_reset_post()
         if view_refresh_queue:await refresh_question_view(next(iter(view_refresh_queue)))
 @button_refresh.before_loop
 async def before_buttons():await client.wait_until_ready()
@@ -450,7 +471,7 @@ async def execute(i,a,p,v,nav=None):
                 change=False;stats=core.progress(s,i.user.id);other=next(iter(PEOPLE-{i.user.id}));
                 if s['consent'].get(str(i.user.id)) and s['consent'].get(str(other)) and s['share'].get(str(other)):
                     mine={r['post'] for r in s['replies'].values() if r['user']==str(i.user.id)};theirs={r['post'] for r in s['replies'].values() if r['user']==str(other)};stats['both_answered']=len(mine & theirs)
-                out='**Your progress**\n'+'\n'.join(f'{k.replace("_"," ").title()}: {val}' for k,val in stats.items())+'\nAnswer counts reflect opt-in reply links, not ordinary conversations.'
+                out=presentation.progress_text(stats,s)
             elif a=='skip_mode':
                 if v[0] not in core.SKIP_MODES:raise ValueError('Choose one, both or vote')
                 cfg['skip_mode']=v[0];out='Saved. Applies to future question posts.'
@@ -536,7 +557,7 @@ async def execute(i,a,p,v,nav=None):
             elif a=='recycle':
                 if v[1]!='CONFIRM':raise ValueError('Type CONFIRM')
                 reset,skipped=core.reset_questions(s,None if v[0]=='ALL' else ids(v[0]))
-                out=f'Reset {len(reset)} question(s) back into the pool. {skipped} unavailable or already reset. History and schedule unchanged.'
+                out=f'Reset {len(reset)} question(s). {skipped} unavailable or already reset. Posted records, associated answer links, votes, skip history and saved references cleared. {len(s["reset_cleanup"])} bot message(s) awaiting deletion. Schedule dates and remaining days unchanged.'
                 if sc['status']=='exhausted' and reset:out+=' The schedule remains stopped for exhaustion; use Resume when ready.'
                 detail=out;change=bool(reset)
                 if reset:detail+=' Question IDs: '+', '.join(reset)

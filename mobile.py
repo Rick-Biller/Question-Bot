@@ -18,11 +18,17 @@ GROUPS={'Schedule':'Schedule','Questions':'Questions','Our Answers':'My Question
 SECTION_GROUPS={
  'Questions':{'Browse & edit':('browse','edit','preview'),'Add & organize':('add','toggle'),'Reset questions':('recycle',),'Post questions':('random','specific'),'Import & export':('qimport','qexport')},
  'Settings':{'Question settings':('balance','skip_mode'),'Appearance & testing':('appearance','test'),'Channels & mentions':('channels','mentions','test_mentions'),'Staff & logs':('grant','logs')},
- 'Our Answers':{'Question history':('revisit','history','answers','clear_decline'),'Progress & exports':('progress','aexport'),'Privacy & data':('privacy','skip_share','forget')},
+ 'Our Answers':{'Question history':('revisit','history','answers','clear_decline'),'Progress & exports':('progress','aexport'),'Answer settings':('privacy','skip_share','forget')},
 }
+
+BUTTON_ICONS={'My Questions':'💬','My Saved Items':'🔖','My Progress':'📊','All Questions':'📚','Answered':'✅','Unanswered':'❔','Uncomfortable':'🚩','Postponed':'🕒','Skipped / Replaced':'🔄','Export Answers':'📤','Saved Items':'🔖','My Favorites':'⭐','Save a Question':'➕','Answer Settings':'⚙️','Reply Tracking':'💬','Skip History Sharing':'📋','Owner Collection Access':'🔐','Delete My Saved Data':'🗑️','Schedule':'📅','Questions':'❓','Settings':'⚙️','Skip History':'📋','Participant Collections':'👥','Home':'🏠','Back':'↩️','Close':'✖️','Reset Questions':'🔄','Reset All Posted':'🗑️','Choose Questions':'📋','Search':'🔍','Favorite':'⭐','Remember':'🔖','This question':'💬','Browse & edit':'🔎','Add & organize':'🗂️','Post questions':'📨','Import & export':'📁','Question settings':'⚙️','Appearance & testing':'🎨','Channels & mentions':'🔔','Staff & logs':'🛡️','Start / restart':'▶️','Extend':'➕','Pause':'⏸️','Resume':'▶️','Stop':'⏹️','Test post':'🧪','Appearance':'🎨','Mentions':'🔔','Channels':'#️⃣','Reset Question':'🔄','Next':'➡️','Previous':'⬅️'}
+TITLE_ICONS={'My Questions':'💬','My Saved Items':'🔖','Answer Settings':'⚙️','My Progress':'📊','Schedule':'📅','Questions':'❓','Settings':'⚙️','Skip History':'📋','Participant Collections':'👥'}
+def heading(title):return (TITLE_ICONS.get(title,'')+' '+title).strip()
 
 def button_color(label):
     label=label.casefold()
+    if label in ('my saved items','my favorites','saved items','answered','my progress','add & organize','post questions'):return discord.ButtonStyle.success
+    if label in ('postponed','answer settings','unanswered','skipped / replaced'):return discord.ButtonStyle.secondary
     if label.startswith(('delete','stop','disable','remove','clear my','uncomfortable','forget','reset')):return discord.ButtonStyle.danger
     if label.startswith(('save','start','send','resume','extend','add','enable','restore','favorite','remember','post now','post random','post specific','test','allow','confirm','recycle')):return getattr(discord.ButtonStyle,'success',discord.ButtonStyle.primary)
     if label in ('home','back','close','cancel','previous','next','no pings','keep private') or label.startswith(('pause','postpone','previous actions')):return discord.ButtonStyle.secondary
@@ -86,7 +92,7 @@ class Panel(discord.ui.View):
         log_failure('Panel action',error)
         await recover_error(i,'This action could not be completed. Reopen your menu if needed.')
     def button(self,label,fn,row=0,style=None,disabled=False):
-        item=discord.ui.Button(label=label,style=button_color(label) if style is None else style,row=row,disabled=disabled);item.callback=fn;self.add_item(item)
+        item=discord.ui.Button(label=label,emoji=BUTTON_ICONS.get(label),style=button_color(label) if style is None else style,row=row,disabled=disabled);item.callback=fn;self.add_item(item)
     def choices(self,options,fn,row=0,columns=2):
         for n,(label,value,selected) in enumerate(options):
             async def cb(i,value=value):await fn(i,value)
@@ -226,7 +232,7 @@ async def panel_error(i,text):
     await display(i,'⚠ '+text,v)
 
 def personal_buttons(i,v,row=0,back=None):
-    for n,(label,area) in enumerate((('My Questions','questions'),('My Saved Items','saved'),('My Progress','progress'),('Privacy & Data','privacy'))):
+    for n,(label,area) in enumerate((('My Questions','questions'),('My Saved Items','saved'),('My Progress','progress'))):
         async def cb(j,area=area):
             if area=='progress':await run(j,'Our Answers','progress',[])
             else:await personal_area(j,area,back)
@@ -252,7 +258,9 @@ async def personal_area(i,area,back=None):
         for n,(label,flt) in enumerate((('All Questions','all'),('Answered','answered'),('Unanswered','unanswered'),('Uncomfortable','uncomfortable'),('Postponed','postponed'),('Skipped / Replaced','replaced'))):
             listing(label,'Our Answers','posts',flt,n//2,'revisit')
         command('Export Answers','Our Answers','aexport',3)
-        if not B.s['consent'].get(str(i.user.id)):desc+='\nReply tracking is off. Unanswered status is unknown until you enable it in Privacy & Data.'
+        async def tracking(j):await personal_area(j,'privacy')
+        v.button('Answer Settings',tracking,3)
+        if not B.s['consent'].get(str(i.user.id)):desc+='\nReply tracking is off. Unanswered status is unknown until you enable it in Answer Settings.'
     elif area=='saved':
         title='My Saved Items';desc='Your own saved questions, reply links and favorites.'
         listing('Saved Items','Collections','collection','remember',0,'collection')
@@ -262,14 +270,14 @@ async def personal_area(i,area,back=None):
         title='My Progress';desc='View your question history and progress.'
         command('View Progress','Our Answers','progress',0)
     elif area=='privacy':
-        title='Privacy & Data';desc='Control what is tracked and shared, or remove your own saved data.'
+        title='Answer Settings';desc='Control what is tracked and shared, or remove your own saved data.'
         command('Reply Tracking','Our Answers','privacy',0)
         command('Skip History Sharing','Our Answers','skip_share',0)
         command('Owner Collection Access','Collections','collection_share',1)
         command('Delete My Saved Data','Our Answers','forget',2)
     else:return await home(i,'personal')
-    v.nav(root)
-    await display(i,f'**{title}**\n{desc}',v)
+    v.nav((lambda j:personal_area(j,'questions')) if area=='privacy' else root)
+    await display(i,f'**{heading(title)}**\n{desc}',v)
 
 def home_view(i,scope='personal'):
     v=Panel(i,scope)
@@ -333,8 +341,8 @@ async def section(i,name,page=0):
                 async def choose(j,g=g):
                     if name=='Questions' and g=='Reset questions':await route(j,name,'recycle')
                     else:await section(j,name,g)
-                v.button('Reset Questions' if g=='Reset questions' else g,choose,n//2,discord.ButtonStyle.danger if g=='Reset questions' else discord.ButtonStyle.primary)
-            v.nav(lambda j:home(j,scope));return await display(i,f'**{GROUPS[name]}**\nPick a task group. Only permitted features are shown.',v)
+                v.button('Reset Questions' if g=='Reset questions' else g,choose,n//2,discord.ButtonStyle.danger if g=='Reset questions' else button_color(g))
+            v.nav(lambda j:home(j,scope));return await display(i,f'**{heading(GROUPS[name])}**\nPick a task group. Only permitted features are shown.',v)
         opts=[o for o in opts if o[1] in visible_groups[page]]
         async def action(j,a):await route(j,name,a)
         v.choices(opts,action,columns=2)
@@ -350,7 +358,7 @@ async def section(i,name,page=0):
         v.button('More actions' if page+1<pages else 'Previous actions',more if page+1<pages else previous,3,discord.ButtonStyle.primary)
     v.nav(row=4)
     descriptions={'Schedule':'Start, pause or change your posting schedule.','Questions':'Browse, edit or post questions.','Our Answers':'Revisit questions and manage your answer privacy.','Collections':'Save, revisit or remove your own items.','Skip History':'Review permitted skip and vote records.','Settings':'Configure the bot and staff access.','Owner Collections':'View participant collections with permission.'}
-    await display(i,f'**{GROUPS[name]}**\n{descriptions[name]}' +(f'\nActions {page+1}/{pages}' if pages>1 else ''),v)
+    await display(i,f'**{heading(GROUPS[name])}**\n{descriptions[name]}' +(f'\nActions {page+1}/{pages}' if pages>1 else ''),v)
 
 async def result(i,text,nav,file=None,action=None):
     name=nav if isinstance(nav,str) else nav[0];v=Panel(i,group_scope(name))
@@ -517,7 +525,7 @@ async def reset_menu(i):
     v.button('Choose Questions',selected,0,disabled=not eligible)
     v.button('Reset All Posted',all_used,1,discord.ButtonStyle.danger,disabled=not eligible)
     v.nav(lambda j:section(j,'Questions'))
-    await display(i,f'**Reset Questions**\n{len(eligible)} previously posted question(s) can return to the pool.\n{len(blocked)} blocked by disabled status, a pending send or queued replacement.\nHistory, saved items, votes and the schedule are preserved. Never-posted, disabled and deleted questions are not changed.',v)
+    await display(i,f'**🔄 Reset Questions**\n{len(eligible)} previously posted question(s) can be reset.\n{len(blocked)} blocked by a pending send or queued replacement.\n{len(B.s.get('reset_cleanup',{}))} bot message(s) awaiting deletion.\nReset deletes bot posts and clears linked answers, saved items, skip/vote history and progress for those questions. Participant messages and schedule dates are kept. Disabled/deleted questions remain unavailable.',v)
 
 async def reset_picker(i,selected=frozenset(),query='',index=0):
     if not permitted(i,'recycle'):return await panel_error(i,'Permission denied.')
@@ -547,7 +555,7 @@ async def reset_confirm(i,selected,back=None):
     targets=tuple(q for q in eligible if selected is None or q in selected)
     if not targets:return await reset_menu(i)
     # Freeze the selection at confirmation; a new daily post is never reset accidentally.
-    label=f'**Reset {len(targets)} Question(s)?**\nThese questions will be available again, subject to your question settings. History, saved items and the schedule will not be erased.'
+    label=f'**Reset {len(targets)} Question(s)?**\nThis permanently clears their bot posts, saved references, tracked answers, skip/vote history and progress. Bot messages are queued for deletion; participant messages remain. Enabled questions return to the pool. Schedule dates and remaining days stay unchanged.'
     await confirm(i,'Questions','recycle',[','.join(targets),'CONFIRM'],label,back or reset_menu)
 
 async def browse(i,name,kind,filter='all',query='',index=0,action='browse',target=None,parent=None):
@@ -591,16 +599,16 @@ async def browse(i,name,kind,filter='all',query='',index=0,action='browse',targe
     if action=='recycle':
         async def bulk(j):await prompt(j,name,'recycle')
         v.button('Bulk recycle',bulk,3)
-        async def all_recycle(j):await confirm(j,name,'recycle',['ALL','CONFIRM'],'Return every previously used question to the rotation?')
+        async def all_recycle(j):await confirm(j,name,'recycle',['ALL','CONFIRM'],'Permanently clear all posted question records, associated saved references and tracked history? Bot messages will be queued for deletion.')
         v.button('Recycle all',all_recycle,3)
     v.nav(parent or (lambda j:personal_area(j,'saved' if name=='Collections' else 'questions')) if name in PERSONAL_GROUPS else parent or (lambda j:section(j,name)));body='\n'.join(f'**{n+1}.** {trim(r[1],250)}\n  {r[2]}' for n,r in enumerate(chunk)) or 'No matching questions.'
     hint=''
     if kind=='posts' and filter=='unanswered' and not B.s['consent'].get(str(i.user.id)):
-        hint='\nReply tracking is off; use All or Unknown to see questions, or enable tracking in Reply privacy.'
+        hint='\nReply tracking is off; use All or Unknown to see questions, or enable tracking in Answer Settings.'
     if kind=='collection' and target:
         if not i.response.is_done():await i.response.defer(thinking=False)
         hint+='\nCollection: '+await member_label(i,target)
-    await display(i,f'**{GROUPS[name]}** · {filter.title()}\n{len(rows)} results · Page {index+1}/{pages}\n'+(f'Search: {trim(query,80)}\n' if query else '')+(f'Participant: <@{target}>\n' if kind=='skip' and target else '')+'\n'+body+hint,v)
+    await display(i,f'**{heading(GROUPS[name])}** · {filter.title()}\n{len(rows)} results · Page {index+1}/{pages}\n'+(f'Search: {trim(query,80)}\n' if query else '')+(f'Participant: <@{target}>\n' if kind=='skip' and target else '')+'\n'+body+hint,v)
 
 async def detail(i,name,kind,row,filter='all',query='',index=0,action='browse',target=None,public=False,parent=None,back_override=None):
     if not permitted(i,action):return await panel_error(i,'Permission denied.')
@@ -621,7 +629,9 @@ async def detail(i,name,kind,row,filter='all',query='',index=0,action='browse',t
         if permitted(i,'edit'):
             async def edit(j):await question_form(j,name,'edit',r)
             v.button('Edit',edit,0)
-        if r['used']:act('Reset Question','recycle',[key,'CONFIRM'],1,'Reset this question back into the pool? Previous answers and history are kept.')
+        if permitted(i,'recycle') and key in core.reset_candidates(B.s)[0]:
+            async def reset(j):await reset_confirm(j,{key},back)
+            v.button('Reset Question',reset,1)
         act('Disable' if r['enabled'] else 'Enable','toggle',[key,'disable' if r['enabled'] else 'enable','CONFIRM'],1,'Change question availability?')
         act('Delete','toggle',[key,'delete','CONFIRM'],1,'Permanently delete this question from the pool?')
     elif kind=='posts':

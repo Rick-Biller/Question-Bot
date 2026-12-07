@@ -51,7 +51,7 @@ class MobileTests(unittest.IsolatedAsyncioTestCase):
             await mobile.section(self.i,name)
             self.assertTrue(any(getattr(x,'label',None)=='Home' for x in self.i.screen['view'].children))
     async def test_owner_home_and_participant_restrictions(self):
-        self.assertEqual(len(mobile.home_view(self.i).children),6)
+        self.assertEqual(len(mobile.home_view(self.i).children),5)
         self.assertEqual(len(mobile.home_view(self.i,'owner').children),7)
         v=mobile.home_view(Interaction(10));labels=[getattr(x,'label',None) for x in v.children];self.assertIn('My Saved Items',labels);self.assertNotIn('Settings',labels)
     async def test_all_action_routes(self):
@@ -93,7 +93,7 @@ class MobileTests(unittest.IsolatedAsyncioTestCase):
         self.i.response.edit_message.assert_not_called()
         args=self.i.edit_original_response.call_args.kwargs;self.assertIn('My Menu',args['content']);v=args['view']
         labels=[getattr(x,'label',None) for x in v.children]
-        for l in ('This question','Favorite','Remember','My Questions','My Saved Items','My Progress','Privacy & Data','Close'):
+        for l in ('This question','Favorite','Remember','My Questions','My Saved Items','My Progress','Close'):
             self.assertIn(l,labels)
         self.assertNotIn('Settings',labels);self.assertNotIn('View participant collection',labels)
     async def test_personal_hub_rejects_nonparticipant(self):
@@ -200,7 +200,7 @@ class MobileTests(unittest.IsolatedAsyncioTestCase):
     async def test_split_home_owner_also_personal(self):
         for scope,groups in [('personal',mobile.PERSONAL_GROUPS),('owner',mobile.OWNER_GROUPS)]:
             v=mobile.home_view(self.i,scope)
-            self.assertEqual({x.label for x in v.children},{mobile.GROUPS[g] for g in groups}|{'Home','Close'}|({'My Progress','Privacy & Data'} if scope=='personal' else set()))
+            self.assertEqual({x.label for x in v.children},{mobile.GROUPS[g] for g in groups}|{'Home','Close'}|({'My Progress'} if scope=='personal' else set()))
         for name in mobile.PERSONAL_GROUPS:
             self.assertTrue(all(p=='participant' for _,_,p in self.b.ACTIONS[name]))
         for name in mobile.OWNER_GROUPS:
@@ -224,14 +224,14 @@ class MobileTests(unittest.IsolatedAsyncioTestCase):
         j=Interaction();j.message=None;await mobile.open_home(j)
         self.b.say.assert_not_awaited();self.i.delete_original_response.assert_awaited_once();j.edit_original_response.assert_awaited_once()
         self.assertEqual(mobile.active_panel(j)[1].scope,'personal');self.assertFalse(await old.interaction_check(Interaction()))
-        self.assertEqual({x.label for x in mobile.active_panel(j)[1].children},{'My Questions','My Saved Items','Home','Close','My Progress','Privacy & Data'})
+        self.assertEqual({x.label for x in mobile.active_panel(j)[1].children},{'My Questions','My Saved Items','Home','Close','My Progress'})
 
     async def test_question_shortcut_switches_to_personal(self):
         self.seed_post();await mobile.open_home(self.i,'owner')
         j=Interaction();await mobile.personal_home(j,'1234',public=True)
         v=mobile.active_panel(j)[1];self.assertEqual(v.scope,'personal')
         await next(x for x in v.children if x.label=='Home').callback(j)
-        self.assertEqual({x.label for x in j.screen['view'].children},{'My Questions','My Saved Items','Home','Close','My Progress','Privacy & Data'})
+        self.assertEqual({x.label for x in j.screen['view'].children},{'My Questions','My Saved Items','Home','Close','My Progress'})
         self.b.say.assert_not_awaited();j.followup.send.assert_not_called()
 
     async def test_owner_result_home_stays_owner(self):

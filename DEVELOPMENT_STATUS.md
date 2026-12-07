@@ -1,4 +1,24 @@
-# v2.7 current development status
+# v2.8 development status
+
+| Feature | Status |
+|---|---|
+| Three-section personal menu | Implemented, simulated UI tested |
+| Relevant button/title emojis and colors | Implemented, simulated UI tested |
+| Formatted personal progress | Local tested |
+| Full selected/all post history reset | Core tested |
+| Persistent bot-only deletion queue, retries | SQLite and simulated deletion tested |
+| Participant messages protected | Simulated author-guard tested |
+| Existing consent and sharing controls | Retained in Answer Settings |
+| Local tests | 192 passed (13 new; existing expectations updated for intentional behavior changes) |
+| Question seed | 365, unchanged |
+| New Railway variables | None |
+| Live Discord / PostgreSQL | Pending |
+
+Decisions: resets remove associated stored history and queue old bot posts for deletion, including previously recycled occurrences. Existing participant messages, management audits, settings and schedule timing remain; disabled/deleted questions stay unavailable. Full pool reset clears allocation counters when no posts remain, not elapsed days. Reset cleanup queue persists across restarts; deletion failures remain queued with backoff. No automatic deployment. discord.py and psycopg unavailable locally.
+
+---
+
+# v2.7 historical development status
 
 | Feature | Status |
 |---|---|
