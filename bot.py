@@ -85,7 +85,7 @@ class DeclineView(discord.ui.View):
         async with lock:
             before_events=len(s['skip_events'])
             status=core.request_replacement(s,i.message.id,i.user.id,i.channel_id,PEOPLE,action)
-            if status=='invalid':return await mobile.finish_external(i,'This action is unavailable for this question.',mobile.home_view(i),entry)
+            if status=='invalid':return await mobile.finish_external(i,'This action is unavailable for this question.',mobile.home_view(i,'personal'),entry)
             store.save()
             if status=='queued' and not s['pending']:
                 try:await post_replacement(str(i.message.id))
@@ -97,36 +97,35 @@ class DeclineView(discord.ui.View):
             else:text='A replacement is queued and will be posted when the bot can send it.'
             if s['settings']['log_channel'] and len(s['skip_events'])>before_events:
                 # General channel logs contain no question, identity, or intimate preference.
-                await notify('Question skip or vote activity recorded. Authorized participants can review permitted details in /menu → Skip History.',kind='log')
+                await notify('Question skip or vote activity recorded. Authorized participants can review permitted details in /owner → Skip History.',kind='log')
             sharing='Your action is visible to authorized participants in Skip History.' if s['skip_share'].get(str(i.user.id)) else 'Your identity is private in the bot unless you enable sharing in Skip History.'
         await mobile.finish_external(i,text+' You never have to answer. '+sharing+' The schedule is unchanged.',UndoDecline(i,i.message.id),entry)
 
 class PostponeView(mobile.Panel):
     def __init__(self,i,pid,cid):
-        super().__init__(i);self.pid=pid;self.cid=cid
-        select=discord.ui.Select(placeholder='Return to rotation after…',options=[discord.SelectOption(label=label,value=value) for label,value in [('Tomorrow','1'),('7 days','7'),('14 days','14'),('30 days','30'),('Manual restore only','manual')]])
-        async def callback(i):
+        super().__init__(i,'personal');self.pid=pid;self.cid=cid
+        async def callback(i,value):
             if not participant(i) or i.user.id!=self.uid:return await say(i,'This is not your menu.')
             await i.response.defer(thinking=False)
             async with lock:
-                status=core.postpone(s,self.pid,self.uid,self.cid,PEOPLE,None if select.values[0]=='manual' else int(select.values[0]),now())
+                status=core.postpone(s,self.pid,self.uid,self.cid,PEOPLE,None if value=='manual' else int(value),now())
                 if status!='queued':return await mobile.panel_error(i,'Cannot postpone this question: '+status)
                 store.save()
                 try:await post_replacement(str(self.pid))
                 except Exception as e:logging.warning('Postponement replacement pending: %s',type(e).__name__)
                 text='Postponed. Replacement posted.' if s['posts'][str(self.pid)].get('replaced_by') else 'Postponed. Replacement queued.'
-            await mobile.display(i,text+' Scheduled days are unchanged.',mobile.home_view(i))
-        select.callback=callback;self.add_item(select);self.nav(lambda j:mobile.personal_home(j,str(pid)))
+            await mobile.display(i,text+' Scheduled days are unchanged.',mobile.home_view(i,'personal'))
+        self.choices([(label,value,False) for label,value in [('Tomorrow','1'),('7 days','7'),('14 days','14'),('30 days','30'),('Manual restore only','manual')]],callback);self.nav(lambda j:mobile.personal_home(j,str(pid)))
 
 class UndoDecline(mobile.Panel):
     def __init__(self,i,post):
-        super().__init__(i);self.user=i.user.id;self.post=post;self.nav(lambda j:mobile.personal_home(j,str(post)))
+        super().__init__(i,'personal');self.user=i.user.id;self.post=post;self.nav(lambda j:mobile.personal_home(j,str(post)))
     @discord.ui.button(label='Undo',style=discord.ButtonStyle.secondary)
     async def undo(self,i:discord.Interaction,button:discord.ui.Button):
         if not participant(i) or i.user.id!=self.user:return await say(i,'This is not your choice.')
         async with lock:
             core.undo_skip(s,self.post,self.user);store.save()
-        await mobile.display(i,'Your current choice has been cleared. Any queued or completed replacement is not undone.',mobile.home_view(i))
+        await mobile.display(i,'Your current choice has been cleared. Any queued or completed replacement is not undone.',mobile.home_view(i,'personal'))
 
 async def send_payload(ch,p):
     mentions=' '.join([f'<@{v}>' for v in p['users']]+[f'<@&{v}>' for v in p['roles']]); am=discord.AllowedMentions(everyone=False,users=[discord.Object(id=int(v)) for v in p['users']],roles=[discord.Object(id=int(v)) for v in p['roles']],replied_user=False)
@@ -224,17 +223,18 @@ async def ticker():
             if s['pending'] and e.status in (400,401,403,404):s['pending']=None;store.save()
             logging.warning('Scheduled send rejected: HTTP %s',e.status)
         except Exception as e:logging.warning('Scheduler: %s',type(e).__name__)
-        if s['notice'] and await notify(s['notice']):s['notice']=None;store.save()
+        if s['notice'] and await notify(s['notice'].replace('/menu → Schedule','/owner → Schedule')):s['notice']=None;store.save()
 @ticker.before_loop
 async def before():await client.wait_until_ready()
 
 ACTIONS={
  'Schedule':[('Start / restart','start','schedule'),('Extend','extend','schedule'),('Pause','pause','schedule'),('Resume','resume','schedule'),('Stop','stop','schedule'),('Posting schedule settings','timing','schedule'),('Resolve pending send','resolve','schedule')],
  'Questions':[('Browse / search questions','browse','questions'),('Add question(s)','add','add'),('Edit question','edit','edit'),('Delete / disable / enable','toggle','delete'),('Recycle questions','recycle','recycle'),('Post random question','random','post'),('Post specific question','specific','post'),('Preview question','preview','questions'),('Export question pool','qexport','export'),('Import question pool','qimport','import')],
- 'Skip History':[('Search skipped questions / votes','skip_history','skip_logs'),('Share my skip identity','skip_share','participant')],
- 'Settings':[('Question balance','balance','balance'),('Skip mode','skip_mode','skip_settings'),('Channels','channels','channels'),('Appearance','appearance','appearance'),('Mentions','mentions','mentions'),('Feature permissions','grant','permissions'),('Test posting','test','post'),('Activity logs','logs','logs')],
- 'Collections':[('Save question or answer','bookmark','participant'),('Browse my saved items','collection','participant'),('Remove saved item','unbookmark','participant'),('Allow owner to see my collection','collection_share','participant'),('View participant collection','owner_collection','owner')],
- 'Our Answers':[('Revisit my questions','revisit','participant'),('My progress','progress','participant'),('Consent / sharing','privacy','participant'),('Browse question history','history','participant'),('View answers by post','answers','participant'),('Export reply links','aexport','participant'),('Clear my uncomfortable choice','clear_decline','participant'),('Remove my saved data','forget','participant')]
+ 'Skip History':[('Search skipped questions / votes','skip_history','skip_logs')],
+ 'Settings':[('Question balance','balance','balance'),('Skip mode','skip_mode','skip_settings'),('Channels','channels','channels'),('Appearance','appearance','appearance'),('Mentions','mentions','mentions'),('Feature permissions','grant','owner'),('Test posting','test','post'),('Activity logs','logs','logs')],
+ 'Collections':[('Save question or answer','bookmark','participant'),('Browse my saved items','collection','participant'),('Remove saved item','unbookmark','participant'),('Allow owner to see my collection','collection_share','participant')],
+ 'Owner Collections':[('View participant collection','owner_collection','owner')],
+ 'Our Answers':[('Revisit my questions','revisit','participant'),('My progress','progress','participant'),('Consent / sharing','privacy','participant'),('Share my skip identity','skip_share','participant'),('Browse question history','history','participant'),('View answers by post','answers','participant'),('Export reply links','aexport','participant'),('Clear my uncomfortable choice','clear_decline','participant'),('Remove my saved data','forget','participant')]
 }
 FIELDS={
  'balance':[('Eight weights 0–10 in category order, or default','default')],
@@ -256,57 +256,24 @@ FIELDS={
  'history':[('Page (1+)','1'),('Search question (optional)','')], 'answers':[('Post message ID (from history)','')], 'clear_decline':[('Post message ID (from history)','')], 'forget':[('Type DELETE','')]
 }
 def can(i,p):return (i.guild_id==GUILD and i.user.id==OWNER) if p=='owner' else participant(i) if p=='participant' else skip_logs_allowed(i) if p=='skip_logs' else allowed(i,p)
-class Home(discord.ui.View):
-    def __init__(self,i):
-        super().__init__(timeout=300);self.uid=i.user.id
-        for name,opts in ACTIONS.items():
-            permitted=[x for x in opts if can(i,x[2])]
-            if not permitted:continue
-            b=discord.ui.Button(label=name,style=discord.ButtonStyle.primary)
-            async def callback(inter,name=name):
-                if inter.user.id!=self.uid:return await say(inter,'This is not your menu.')
-                await inter.response.edit_message(content=f'**{name}**',view=Section(inter,name))
-            b.callback=callback;self.add_item(b)
-class Section(discord.ui.View):
-    def __init__(self,i,name):
-        super().__init__(timeout=300);self.uid=i.user.id
-        options=[discord.SelectOption(label=l,value=a) for l,a,p in ACTIONS[name] if can(i,p)]
-        if options:
-            select=discord.ui.Select(placeholder='Choose an action',options=options)
-            async def callback(inter):
-                if inter.user.id!=self.uid:return await say(inter,'This is not your menu.')
-                action=select.values[0];perm=next(p for _,a,p in ACTIONS[name] if a==action)
-                if not can(inter,perm):return await say(inter,'Permission denied.')
-                if action in FIELDS:await inter.response.send_modal(Form(action,perm))
-                else:await execute(inter,action,perm,[])
-            select.callback=callback;self.add_item(select)
-        back=discord.ui.Button(label='Home',style=discord.ButtonStyle.secondary)
-        async def cb(inter):
-            if inter.user.id!=self.uid:return await say(inter,'This is not your menu.')
-            await inter.response.edit_message(content=dashboard(inter),view=Home(inter))
-        back.callback=cb;self.add_item(back)
-class Form(discord.ui.Modal):
-    def __init__(self,action,perm):
-        super().__init__(title=('Balance: fav,habit,exp,emo,trust,rom,int,fut' if action=='balance' else action.replace('_',' ').title()),timeout=300);self.action=action;self.perm=perm;self.inputs=[]
-        defaults={'skip_mode':[s['settings']['skip_mode']],'start':[str(s['settings']['days'])],'timing':[s['settings']['time'],s['settings']['zone'],str(s['settings']['days']),str(s['settings']['per_day'])],'channels':[str(s['settings'][k] or '') for k in ('channel','notify','log_channel')],'appearance':[s['settings'][k] for k in ('title','color','mode')],'mentions':[','.join(map(str,s['settings'][k])) for k in ('users','roles')]}
-        for j,(label,default) in enumerate(FIELDS[action]):
-            if action in defaults:default=defaults[action][j]
-            field=discord.ui.TextInput(label=label[:45],default=default,required=False,style=discord.TextStyle.paragraph if 'line' in label or 'JSON' in label or 'text' in label else discord.TextStyle.short,max_length=4000 if 'line' in label or 'JSON' in label else 500)
-            self.inputs.append(field);self.add_item(field)
-    async def on_submit(self,i):await execute(i,self.action,self.perm,[str(f.value).strip() for f in self.inputs])
-
 def dashboard(i):
     if not allowed(i,'dashboard'):return '**Get to Know Each Other**\nChoose a permitted feature.'
     sc=s['schedule'];cfg=s['settings'];return f"**💙 Get to Know Each Other**\nStatus: {sc['status']}\nAvailable: {len(core.available(s))} | Posts: {len(s['posts'])}\nDays remaining: {sc['remaining']}\nDaily time: {cfg['time']} ({cfg['zone']})\nSkip mode: {cfg['skip_mode']}\nNext due date: {sc['due'] or 'Not scheduled'}\nPending send: {'yes' if s['pending'] else 'no'}"
-@client.tree.command(name='menu',description='Open the private question bot menu',guild=discord.Object(id=GUILD))
-async def menu(i:discord.Interaction, question_file:discord.Attachment | None = None):
-    if i.guild_id!=GUILD:return await say(i,'Unavailable.')
+@client.tree.command(name='menu',description='Open your personal question menu',guild=discord.Object(id=GUILD))
+async def menu(i:discord.Interaction):
+    if not participant(i):return await mobile.deny_entry(i)
+    await mobile.open_home(i)
+
+@client.tree.command(name='owner',description='Open authorized staff and owner management',guild=discord.Object(id=GUILD))
+async def owner_menu(i:discord.Interaction, question_file:discord.Attachment | None = None):
+    if not mobile.owner_access(i):return await mobile.deny_entry(i)
     if question_file is not None:
-        if not allowed(i,'import'):return await say(i,'Permission denied.')
-        if question_file.size>250000:return await say(i,'Question file must be under 250 KB.')
+        if not allowed(i,'import'):return await mobile.deny_entry(i)
+        if question_file.size>250000:return await mobile.open_panel(i,'Question file must be under 250 KB.',mobile.home_view(i,'owner'),public=False)
         await i.response.defer(ephemeral=True,thinking=True)
         async with lock:
             try:
+                if not allowed(i,'import'):raise ValueError('Permission denied')
                 if s['pending']:raise ValueError('Resolve pending post first')
                 rows=json.loads((await question_file.read()).decode('utf-8-sig')); temp={'questions':{k:dict(q) for k,q in s['questions'].items()}}; n=0; duplicates=0
                 if not isinstance(rows,list):raise ValueError('Expected JSON array')
@@ -316,10 +283,9 @@ async def menu(i:discord.Interaction, question_file:discord.Attachment | None = 
                     except ValueError as e:
                         if 'Duplicate' not in str(e):raise
                         duplicates+=1
-                s['questions']=temp['questions'];await record(i.user.id,'import question file');return await mobile.finish_command(i,f'Imported {n}; skipped {duplicates} duplicates.',mobile.home_view(i))
-            except Exception:return await mobile.finish_command(i,'Invalid question file or import failed. No partial import is applied before validation.',mobile.home_view(i))
-    if not any(can(i,p) for opts in ACTIONS.values() for _,_,p in opts) and not allowed(i,'dashboard'):return await say(i,'No access.')
-    await mobile.open_home(i)
+                s['questions']=temp['questions'];await record(i.user.id,'import question file');return await mobile.finish_command(i,f'Imported {n}; skipped {duplicates} duplicates.',mobile.home_view(i,'owner'))
+            except Exception:return await mobile.finish_command(i,'Invalid question file or import failed. No partial import is applied before validation.',mobile.home_view(i,'owner'))
+    await mobile.open_home(i,'owner')
 
 def ids(v):return [int(x.strip()) for x in v.split(',') if x.strip()]
 def yn(v):
@@ -330,12 +296,12 @@ def page(items,n,limit=8):
     n=max(1,int(n or 1));return '\n'.join(items[(n-1)*limit:n*limit])[:1800] or 'No results on this page.'
 def link(r):return f"https://discord.com/channels/{GUILD}/{r['channel']}/{r['message']}"
 async def execute(i,a,p,v,nav=None):
-    if not can(i,p):return await mobile.panel_error(i,'Permission denied.') if nav else await say(i,'Permission denied.')
+    if not mobile.action_allowed(i,a,p):return await mobile.panel_error(i,'Permission denied.') if nav else await say(i,'Permission denied.')
     await i.response.defer(ephemeral=True,thinking=not (nav and i.message is not None))
     async with lock:
         cfg=s['settings'];sc=s['schedule'];out='Saved.';change=True;file=None
         try:
-            if not can(i,p):raise ValueError('Permission denied')
+            if not mobile.action_allowed(i,a,p):raise ValueError('Permission denied')
             if s['pending'] and a in ('start','extend','pause','resume','stop','timing','channels','edit','toggle','recycle','qimport'):raise ValueError('Resolve the pending post first')
             if a=='balance':
                 if s['pending']:raise ValueError('Resolve the pending post first')

@@ -57,3 +57,14 @@
 - Implemented: per-user active private panel, in-place navigation/results/errors/exports, shared entry points for My Menu and /menu, skip/vote/postpone response reuse, modal stale-state protection, close and timeout cleanup, public-message edit guard.
 - Verified: 82 prior local tests and 12 new simulated interaction tests (94 total); Python compilation passed. Question seed and core.py unchanged.
 - Limitations: no discord.py or psycopg installed locally, no real mobile or database integration test; expired/dismissed/restart panels may need to reopen, and slash commands may show a transient acknowledgement. No new variables. No deployment performed.
+
+## v2.0 owner/staff and personal menu separation
+- Implemented: /owner guild command with optional question file; /menu personal only; My Menu opens personal scope even for owner; Home and results remain in their menu; management sections filter by feature grants; owner-only permissions and consent-shared collection lookup; stale panel and revoked-access guard; updated schedule-completion and skip-log pointers. Existing one-panel reuse, questions, database and variables preserved.
+- Verified: 104 local tests passed (94 prior cases retained, two expectations updated for intentional interface changes, ten new menu separation checks). Python compilation passed.
+- Pending: actual Discord command sync, Android/iOS interactions, role permissions and PostgreSQL. No deployment performed.
+
+## v2.1 button-first update
+- Implemented: named action buttons across all seven menu sections, overflow navigation, direct personal home shortcuts, numbered question-opening buttons, button filters, skip and postpone choices, category and balance controls, appearance and timing presets, channel-type buttons. Native Discord object selectors and permission multi-select are retained.
+- Verified: 113/113 local tests (nine additional tests; previous interface assertions updated to match buttons), Python compilation passed. The v2.0 core.py and questions.json hashes are unchanged.
+- No new variables, schema migrations or question changes. Personal and owner access boundaries and single-active-panel behavior retained.
+- Pending: actual discord.py and PostgreSQL integration, Discord desktop, Android and iOS rendering and deployment. Tests use a Discord test double; no live deployment was performed.

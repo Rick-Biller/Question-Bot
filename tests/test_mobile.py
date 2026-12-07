@@ -50,7 +50,8 @@ class MobileTests(unittest.IsolatedAsyncioTestCase):
             await mobile.section(self.i,name)
             self.assertTrue(any(getattr(x,'label',None)=='Home' for x in self.i.screen['view'].children))
     async def test_owner_home_and_participant_restrictions(self):
-        self.assertEqual(len(mobile.home_view(self.i).children),8)
+        self.assertEqual(len(mobile.home_view(self.i).children),10)
+        self.assertEqual(len(mobile.home_view(self.i,'owner').children),7)
         v=mobile.home_view(Interaction(10));labels=[getattr(x,'label',None) for x in v.children];self.assertIn('⭐ My saved items',labels);self.assertNotIn('⚙ Settings',labels)
     async def test_all_action_routes(self):
         for name,opts in self.b.ACTIONS.items():
@@ -69,8 +70,8 @@ class MobileTests(unittest.IsolatedAsyncioTestCase):
         await mobile.balance(self.i,dict.fromkeys(core.CATEGORIES,8));await next(x for x in self.i.screen['view'].children if getattr(x,'label',None)=='Restore defaults').callback(self.i)
         self.assertIn('Favorites & basics: **5**',self.i.screen['content']);self.b.execute.assert_not_called()
     async def test_channel_and_permissions_native_select(self):
-        await mobile.settings_picker(self.i,'channels');v=self.i.screen['view'];select=v.children[0];select.values=['channel'];await select.callback(self.i);self.assertIsInstance(self.i.screen['view'].children[0],Select)
-        await mobile.settings_picker(self.i,'grant',{'key':'u:10','perms':[]});self.assertEqual(len(self.i.screen['view'].children[0].options),len(core.PERMISSIONS));self.b.execute.assert_not_called()
+        await mobile.settings_picker(self.i,'channels');v=self.i.screen['view'];button=next(x for x in v.children if x.label=='Question channel');await button.callback(self.i);self.assertIsInstance(self.i.screen['view'].children[0],Select)
+        await mobile.settings_picker(self.i,'grant',{'key':'u:10','perms':[]});self.assertEqual(len(self.i.screen['view'].children[0].options),len(core.PERMISSIONS)-1);self.b.execute.assert_not_called()
     async def test_menu_owner_guard(self):
         self.assertFalse(await mobile.Panel(self.i).interaction_check(Interaction(10)))
     async def test_private_collection_consent(self):
@@ -190,3 +191,171 @@ class MobileTests(unittest.IsolatedAsyncioTestCase):
         await mobile.open_home(self.i);old=mobile.active_panel(self.i)[1]
         j=Interaction();await mobile.open_home(j)
         k=Interaction();self.assertFalse(await old.interaction_check(k));k.response.defer.assert_awaited_once_with(thinking=False)
+
+    async def test_split_home_owner_also_personal(self):
+        for scope,groups in [('personal',mobile.PERSONAL_GROUPS),('owner',mobile.OWNER_GROUPS)]:
+            v=mobile.home_view(self.i,scope)
+            self.assertEqual({x.label for x in v.children},{mobile.GROUPS[g] for g in groups}|{'Home','Close'}|({'My favorites','Saved items','Unanswered','Uncomfortable','Postponed','My progress'} if scope=='personal' else set()))
+        for name in mobile.PERSONAL_GROUPS:
+            self.assertTrue(all(p=='participant' for _,_,p in self.b.ACTIONS[name]))
+        for name in mobile.OWNER_GROUPS:
+            self.assertTrue(all(p!='participant' for _,_,p in self.b.ACTIONS[name]))
+
+    async def test_owner_entry_denied_to_plain_participant(self):
+        other=Interaction(10);await mobile.open_home(other,'owner')
+        self.assertIn('do not have access',self.b.say.call_args.args[1]);self.assertIsNone(mobile.active_panel(other))
+
+    async def test_staff_has_only_granted_groups_and_actions(self):
+        self.b.can=lambda i,p:i.guild_id==1 and (i.user.id==9 or i.user.id==10 and p in ('participant','schedule'))
+        staff=Interaction(10);await mobile.open_home(staff,'owner');v=mobile.active_panel(staff)[1]
+        self.assertEqual({x.label for x in v.children},{'📅 Schedule','Home','Close'})
+        await next(x for x in v.children if x.label=='📅 Schedule').callback(staff)
+        self.assertEqual({x.label for x in staff.screen['view'].children},{'Start / restart','Extend','Pause','Resume','Stop','Posting settings','Recover failed post','Home','Close'})
+        await mobile.route(staff,'Settings','balance');self.assertIn('Permission denied',staff.screen['content'])
+        self.b.execute.assert_not_called()
+
+    async def test_switch_owner_and_personal_reuses_one_panel(self):
+        await mobile.open_home(self.i,'owner');old=mobile.active_panel(self.i)[1]
+        j=Interaction();j.message=None;await mobile.open_home(j)
+        self.b.say.assert_awaited_once();j.delete_original_response.assert_awaited_once()
+        self.assertEqual(mobile.active_panel(j)[1].scope,'personal');self.assertFalse(await old.interaction_check(Interaction()))
+        self.assertEqual({x.label for x in mobile.active_panel(j)[1].children},{'💬 My questions','⭐ My saved items','Home','Close','My favorites','Saved items','Unanswered','Uncomfortable','Postponed','My progress'})
+
+    async def test_question_shortcut_switches_to_personal(self):
+        self.seed_post();await mobile.open_home(self.i,'owner')
+        j=Interaction();await mobile.personal_home(j,'1234',public=True)
+        v=mobile.active_panel(j)[1];self.assertEqual(v.scope,'personal')
+        await next(x for x in v.children if x.label=='Home').callback(j)
+        self.assertEqual({x.label for x in j.screen['view'].children},{'💬 My questions','⭐ My saved items','Home','Close','My favorites','Saved items','Unanswered','Uncomfortable','Postponed','My progress'})
+        self.b.say.assert_awaited_once();j.followup.send.assert_not_called()
+
+    async def test_owner_result_home_stays_owner(self):
+        await mobile.open_home(self.i,'owner');await mobile.result(self.i,'Saved','Settings')
+        v=mobile.active_panel(self.i)[1];self.assertEqual(v.scope,'owner')
+        await next(x for x in v.children if x.label=='Home').callback(self.i)
+        self.assertIn('⚙ Settings',[x.label for x in self.i.screen['view'].children]);self.assertNotIn('⭐ My saved items',[x.label for x in self.i.screen['view'].children])
+
+    async def test_collection_owner_permission_and_personal_sharing(self):
+        self.b.can=lambda i,p:i.guild_id==1 and (i.user.id==9 or i.user.id==10 and p in ('participant','permissions','dashboard'))
+        self.assertFalse(mobile.permitted(Interaction(10),'grant'));self.assertFalse(mobile.permitted(Interaction(10),'owner_collection'))
+        self.assertTrue(mobile.permitted(Interaction(10),'collection_share'));self.assertTrue(mobile.permitted(Interaction(10),'skip_share'))
+        self.assertFalse(mobile.action_allowed(Interaction(10),'grant','participant'))
+        await mobile.route(self.i,'Collections','owner_collection');self.assertIn('Permission denied',self.i.screen['content'])
+
+    async def test_revoked_owner_panel_cannot_be_used(self):
+        self.b.can=lambda i,p:i.guild_id==1 and p in ('participant','schedule')
+        staff=Interaction(10);await mobile.open_home(staff,'owner');v=mobile.active_panel(staff)[1]
+        self.b.can=lambda i,p:p=='participant'
+        self.assertFalse(await v.interaction_check(Interaction(10)))
+
+    async def test_personal_progress_back_stays_personal(self):
+        await mobile.open_home(self.i);await mobile.result(self.i,'Progress','Our Answers')
+        v=mobile.active_panel(self.i)[1];await next(x for x in v.children if x.label=='Home').callback(self.i)
+        self.assertNotIn('⚙ Settings',[x.label for x in self.i.screen['view'].children])
+
+    def test_slash_registration_and_attachment_split(self):
+        commands={}
+        for node in source.body:
+            if isinstance(node,ast.AsyncFunctionDef):
+                for deco in node.decorator_list:
+                    if isinstance(deco,ast.Call) and isinstance(deco.func,ast.Attribute) and deco.func.attr=='command':
+                        name=next(k.value.value for k in deco.keywords if k.arg=='name');commands[name]=[arg.arg for arg in node.args.args]
+        self.assertEqual(commands,{'menu':['i'],'owner':['i','question_file']})
+
+    async def test_button_only_sections_all_actions_reachable(self):
+        original=mobile.route
+        route=AsyncMock();mobile.route=route
+        try:
+            for name,opts in self.b.ACTIONS.items():
+                await mobile.section(self.i,name)
+                views=[self.i.screen['view']]
+                more=next((x for x in views[0].children if getattr(x,'label','')=='More actions'),None)
+                if more:
+                    await more.callback(self.i);views.append(self.i.screen['view'])
+                    self.assertIn('Actions 2/2',self.i.screen['content'])
+                    prev=next(x for x in views[-1].children if x.label=='Previous actions')
+                    await prev.callback(self.i);self.assertIn('Actions 1/2',self.i.screen['content'])
+                route.reset_mock()
+                for v in views:
+                    self.assertFalse(any(isinstance(x,Select) for x in v.children))
+                    for button in v.children:
+                        if button.label not in ('Home','Back','Close','More actions','Previous actions'):
+                            self.assertLessEqual(len(button.label),80)
+                            await button.callback(self.i)
+                self.assertCountEqual([c.args[2] for c in route.await_args_list],[a for _,a,_ in opts])
+        finally:mobile.route=original
+
+    async def test_direct_personal_home_buttons(self):
+        self.seed_post();v=mobile.home_view(self.i)
+        for label,expected in [('My favorites','favorite'),('Saved items','remember'),('Unanswered','unanswered'),('Uncomfortable','uncomfortable'),('Postponed','postponed')]:
+            await next(x for x in v.children if x.label==label).callback(self.i)
+            self.assertIn(expected.title(),self.i.screen['content'])
+            self.assertEqual(self.i.screen['view'].scope,'personal')
+        await next(x for x in v.children if x.label=='My progress').callback(self.i)
+        self.b.execute.assert_awaited_with(self.i,'progress','participant',[],nav='Our Answers')
+
+    async def test_question_browser_direct_open_and_filter(self):
+        await mobile.browse(self.i,'Questions','pool')
+        v=self.i.screen['view'];self.assertFalse(any(isinstance(x,Select) for x in v.children))
+        await next(x for x in v.children if x.label=='Open question 1').callback(self.i)
+        self.assertIn(next(iter(self.s['questions'].values()))['question'],self.i.screen['content'])
+        await next(x for x in self.i.screen['view'].children if x.label=='Back').callback(self.i)
+        await next(x for x in self.i.screen['view'].children if x.label=='Filter').callback(self.i)
+        v=self.i.screen['view'];self.assertFalse(any(isinstance(x,Select) for x in v.children))
+        await next(x for x in v.children if x.label=='Available').callback(self.i)
+        self.assertIn('Available',self.i.screen['content']);self.assertIn('365 results',self.i.screen['content'])
+
+    async def test_skip_mode_buttons_dispatch(self):
+        for label,value in [('One person','one'),('Both people','both'),('Vote skip','vote')]:
+            await mobile.route(self.i,'Settings','skip_mode');v=self.i.screen['view']
+            self.assertFalse(any(isinstance(x,Select) for x in v.children))
+            await next(x for x in v.children if x.label==label).callback(self.i)
+            self.b.execute.assert_awaited_with(self.i,'skip_mode','skip_settings',[value],nav='Settings')
+
+    async def test_schedule_buttons_keep_draft_until_save(self):
+        await mobile.timing(self.i,dict(self.s['settings']))
+        await next(x for x in self.i.screen['view'].children if x.label=='Default duration').callback(self.i)
+        await next(x for x in self.i.screen['view'].children if x.label=='90 days').callback(self.i)
+        await next(x for x in self.i.screen['view'].children if x.label=='Questions per day').callback(self.i)
+        await next(x for x in self.i.screen['view'].children if x.label=='2').callback(self.i)
+        await next(x for x in self.i.screen['view'].children if x.label=='Posting time').callback(self.i)
+        await next(x for x in self.i.screen['view'].children if x.label=='8:00 PM').callback(self.i)
+        self.b.execute.assert_not_called()
+        await next(x for x in self.i.screen['view'].children if x.label=='Save schedule').callback(self.i)
+        self.b.execute.assert_awaited_with(self.i,'timing','schedule',['20:00','America/New_York','90','2'],nav='Schedule')
+
+    async def test_appearance_buttons_keep_draft(self):
+        await mobile.appearance(self.i,dict(self.s['settings']))
+        await next(x for x in self.i.screen['view'].children if x.label=='Preset colors').callback(self.i)
+        await next(x for x in self.i.screen['view'].children if x.label=='Aqua').callback(self.i)
+        await next(x for x in self.i.screen['view'].children if x.label=='Plain text').callback(self.i)
+        self.b.execute.assert_not_called()
+        await next(x for x in self.i.screen['view'].children if x.label=='Save').callback(self.i)
+        self.b.execute.assert_awaited_with(self.i,'appearance','appearance',[self.s['settings']['title'],'00FFFF','text'],nav='Settings')
+
+    async def test_balance_buttons_adjust_one_weight(self):
+        await mobile.balance(self.i,dict(core.DEFAULT_WEIGHTS))
+        await next(x for x in self.i.screen['view'].children if x.label=='Romance (5)').callback(self.i)
+        await next(x for x in self.i.screen['view'].children if x.label=='9').callback(self.i)
+        self.assertIn('Romance & attraction: **9**',self.i.screen['content']);self.b.execute.assert_not_called()
+        await next(x for x in self.i.screen['view'].children if x.label=='Save').callback(self.i)
+        weights={**core.DEFAULT_WEIGHTS,'romance':9}
+        self.b.execute.assert_awaited_with(self.i,'balance','balance',[','.join(str(weights[c]) for c in core.CATEGORIES)],nav='Settings')
+
+    async def test_question_editor_category_button_opens_form(self):
+        await mobile.question_form(self.i,'Questions','add')
+        v=self.i.screen['view'];self.assertFalse(any(isinstance(x,Select) for x in v.children))
+        await next(x for x in v.children if x.label=='Intimacy').callback(self.i)
+        self.i.response.send_modal.assert_awaited_once()
+        modal=self.i.response.send_modal.call_args.args[0]
+        self.assertEqual(modal.fields[1].default,'yes')
+
+    def test_no_generic_selects_except_permission_multiselect(self):
+        tree=ast.parse((ROOT/'mobile.py').read_text())
+        calls=[n for n in ast.walk(tree) if isinstance(n,ast.Call) and isinstance(n.func,ast.Attribute) and n.func.attr=='select']
+        self.assertEqual(len(calls),1)
+        self.assertEqual(calls[0].args[0].value,'Select allowed features')
+        self.assertTrue(any(k.arg=='multi' and k.value.value is True for k in calls[0].keywords))
+        cls=next(n for n in source.body if isinstance(n,ast.ClassDef) and n.name=='PostponeView')
+        self.assertTrue(any(isinstance(n,ast.Call) and isinstance(n.func,ast.Attribute) and n.func.attr=='choices' for n in ast.walk(cls)))
+        self.assertFalse(any(isinstance(n,ast.Call) and isinstance(n.func,ast.Attribute) and n.func.attr=='Select' for n in ast.walk(cls)))

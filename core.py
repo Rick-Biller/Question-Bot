@@ -203,7 +203,7 @@ def commit_post(s,pending,message_id):
         sc=s['schedule']; c=pending['category']; sc['counts'][c]=sc['counts'].get(c,0)+1;sc['last']=c;sc['sent']+=1
         if sc['sent']>=pending['per_day']:
             sc['sent']=0;sc['remaining']-=1;sc['due']=(date.fromisoformat(sc['due'])+timedelta(days=1)).isoformat()
-            if sc['remaining']<=0:sc['status']='completed';s['notice']='Schedule complete. Open /menu → Schedule → Extend to continue.'
+            if sc['remaining']<=0:sc['status']='completed';s['notice']='Schedule complete. Open /owner → Schedule → Extend to continue.'
     s['pending']=None
 
 def add_reply(s,mid,post,user,channel):

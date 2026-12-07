@@ -1,3 +1,6 @@
+Get to Know Each Other v2.1 — local tests
+Discord integration is simulated; discord.py and psycopg are not installed.
+
 test_add (test_core.Tests.test_add) ... ok
 test_balance_15 (test_core.Tests.test_balance_15) ... ok
 test_balance_180 (test_core.Tests.test_balance_180) ... ok
@@ -52,18 +55,26 @@ test_vote_undo_before_threshold (test_core.Tests.test_vote_undo_before_threshold
 test_year (test_core.Tests.test_year) ... ok
 test_all_action_routes (test_mobile.MobileTests.test_all_action_routes) ... ok
 test_all_sections_fit (test_mobile.MobileTests.test_all_sections_fit) ... ok
+test_appearance_buttons_keep_draft (test_mobile.MobileTests.test_appearance_buttons_keep_draft) ... ok
+test_balance_buttons_adjust_one_weight (test_mobile.MobileTests.test_balance_buttons_adjust_one_weight) ... ok
 test_balance_draft_and_default (test_mobile.MobileTests.test_balance_draft_and_default) ... ok
+test_button_only_sections_all_actions_reachable (test_mobile.MobileTests.test_button_only_sections_all_actions_reachable) ... ok
 test_channel_and_permissions_native_select (test_mobile.MobileTests.test_channel_and_permissions_native_select) ... ok
 test_closed_panel_does_not_reopen_on_stale_modal (test_mobile.MobileTests.test_closed_panel_does_not_reopen_on_stale_modal) ... ok
+test_collection_owner_permission_and_personal_sharing (test_mobile.MobileTests.test_collection_owner_permission_and_personal_sharing) ... ok
 test_detached_modal_result_reuses_panel (test_mobile.MobileTests.test_detached_modal_result_reuses_panel) ... ok
+test_direct_personal_home_buttons (test_mobile.MobileTests.test_direct_personal_home_buttons) ... ok
 test_dismissed_panel_falls_back_to_private_followup (test_mobile.MobileTests.test_dismissed_panel_falls_back_to_private_followup) ... ok
 test_expired_panel_allows_fresh_private_entry (test_mobile.MobileTests.test_expired_panel_allows_fresh_private_entry) ... ok
 test_external_skip_confirmation_reuses_panel (test_mobile.MobileTests.test_external_skip_confirmation_reuses_panel) ... ok
 test_external_skip_without_panel_edits_initial_ack (test_mobile.MobileTests.test_external_skip_without_panel_edits_initial_ack) ... ok
 test_menu_owner_guard (test_mobile.MobileTests.test_menu_owner_guard) ... ok
 test_next_previous_and_search (test_mobile.MobileTests.test_next_previous_and_search) ... ok
+test_no_generic_selects_except_permission_multiselect (test_mobile.MobileTests.test_no_generic_selects_except_permission_multiselect) ... ok
 test_old_panel_button_is_silently_rejected (test_mobile.MobileTests.test_old_panel_button_is_silently_rejected) ... ok
+test_owner_entry_denied_to_plain_participant (test_mobile.MobileTests.test_owner_entry_denied_to_plain_participant) ... ok
 test_owner_home_and_participant_restrictions (test_mobile.MobileTests.test_owner_home_and_participant_restrictions) ... ok
+test_owner_result_home_stays_owner (test_mobile.MobileTests.test_owner_result_home_stays_owner) ... ok
 test_page_bounds (test_mobile.MobileTests.test_page_bounds) ... ok
 test_permission_error_stays_in_same_panel (test_mobile.MobileTests.test_permission_error_stays_in_same_panel) ... ok
 test_personal_button_opens_private_hub (test_mobile.MobileTests.test_personal_button_opens_private_hub) ... ok
@@ -72,14 +83,25 @@ test_personal_hub_favorites_isolated_and_back (test_mobile.MobileTests.test_pers
 test_personal_hub_rejects_nonparticipant (test_mobile.MobileTests.test_personal_hub_rejects_nonparticipant) ... ok
 test_personal_hub_rejects_unknown_or_inaccessible_post (test_mobile.MobileTests.test_personal_hub_rejects_unknown_or_inaccessible_post) ... ok
 test_personal_hub_save_current_question (test_mobile.MobileTests.test_personal_hub_save_current_question) ... ok
+test_personal_progress_back_stays_personal (test_mobile.MobileTests.test_personal_progress_back_stays_personal) ... ok
 test_private_collection_consent (test_mobile.MobileTests.test_private_collection_consent) ... ok
 test_public_message_cannot_receive_private_panel_edit (test_mobile.MobileTests.test_public_message_cannot_receive_private_panel_edit) ... ok
+test_question_browser_direct_open_and_filter (test_mobile.MobileTests.test_question_browser_direct_open_and_filter) ... ok
 test_question_detail_actions (test_mobile.MobileTests.test_question_detail_actions) ... ok
+test_question_editor_category_button_opens_form (test_mobile.MobileTests.test_question_editor_category_button_opens_form) ... ok
+test_question_shortcut_switches_to_personal (test_mobile.MobileTests.test_question_shortcut_switches_to_personal) ... ok
 test_repeat_public_entry_reuses_existing_private_panel (test_mobile.MobileTests.test_repeat_public_entry_reuses_existing_private_panel) ... ok
 test_result_keeps_navigation (test_mobile.MobileTests.test_result_keeps_navigation) ... ok
+test_revoked_owner_panel_cannot_be_used (test_mobile.MobileTests.test_revoked_owner_panel_cannot_be_used) ... ok
+test_schedule_buttons_keep_draft_until_save (test_mobile.MobileTests.test_schedule_buttons_keep_draft_until_save) ... ok
 test_second_participant_has_independent_panel (test_mobile.MobileTests.test_second_participant_has_independent_panel) ... ok
 test_skip_filter_identity (test_mobile.MobileTests.test_skip_filter_identity) ... ok
+test_skip_mode_buttons_dispatch (test_mobile.MobileTests.test_skip_mode_buttons_dispatch) ... ok
+test_slash_registration_and_attachment_split (test_mobile.MobileTests.test_slash_registration_and_attachment_split) ... ok
 test_slash_reuses_panel_and_deletes_ack (test_mobile.MobileTests.test_slash_reuses_panel_and_deletes_ack) ... ok
+test_split_home_owner_also_personal (test_mobile.MobileTests.test_split_home_owner_also_personal) ... ok
+test_staff_has_only_granted_groups_and_actions (test_mobile.MobileTests.test_staff_has_only_granted_groups_and_actions) ... ok
+test_switch_owner_and_personal_reuses_one_panel (test_mobile.MobileTests.test_switch_owner_and_personal_reuses_one_panel) ... ok
 test_bookmark_reply_permissions (test_v16.V16.test_bookmark_reply_permissions) ... ok
 test_collection_isolation (test_v16.V16.test_collection_isolation) ... ok
 test_default_weights (test_v16.V16.test_default_weights) ... ok
@@ -94,6 +116,8 @@ test_revisit_and_progress (test_v16.V16.test_revisit_and_progress) ... ok
 test_weighted_balance (test_v16.V16.test_weighted_balance) ... ok
 
 ----------------------------------------------------------------------
-Ran 94 tests in 0.615s
+Ran 113 tests in 0.773s
 
 OK
+
+Python compilation: passed (bot.py, mobile.py, core.py).

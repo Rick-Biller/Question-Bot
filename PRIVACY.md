@@ -17,3 +17,6 @@ My Menu on a question opens a private screen for the clicking participant. It us
 
 ## v1.9 private panel reuse
 Active panel handles exist only in process memory, separately for each user in the configured guild. No interaction tokens or panel handles are persisted or logged. A participant's panel cannot be reused by the other participant. Private panel content never replaces a public question. Existing consent, skip history and collection restrictions are unchanged.
+
+## v2.0 menu separation
+The /menu command and daily My Menu shortcut contain personal tools only. /owner is restricted by existing management grants; only the configured owner can manage grants or browse another participant's consent-shared saved items. A staff grant alone does not expose a participant's private saved items or reply links. Named skip details retain the participant, permission and sharing checks. Both commands reuse one ephemeral panel per caller when possible; switching to the personal menu replaces the management screen. No new data is collected.
