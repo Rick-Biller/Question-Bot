@@ -90,7 +90,7 @@ class MobileTests(unittest.IsolatedAsyncioTestCase):
     async def test_personal_button_opens_private_hub(self):
         self.seed_post();await mobile.personal_home(self.i,'1234',public=True)
         self.i.response.edit_message.assert_not_called()
-        args=self.b.say.call_args.args;self.assertIn('My Menu',args[1]);v=args[2]
+        args=self.i.edit_original_response.call_args.kwargs;self.assertIn('My Menu',args['content']);v=args['view']
         labels=[getattr(x,'label',None) for x in v.children]
         for l in ('This question','Favorite','Remember','My saved items','My favorites','Unanswered','Uncomfortable','Postponed','All my questions','My progress','Close'):
             self.assertIn(l,labels)
@@ -106,20 +106,20 @@ class MobileTests(unittest.IsolatedAsyncioTestCase):
         self.assertIn('unavailable',self.b.say.call_args.args[1])
     async def test_personal_hub_favorites_isolated_and_back(self):
         self.seed_post();core.bookmark(self.s,10,'1234','favorite');core.bookmark(self.s,9,'1234','remember')
-        await mobile.personal_home(self.i,'1234',public=True);v=self.b.say.call_args.args[2]
+        await mobile.personal_home(self.i,'1234',public=True);v=mobile.active_panel(self.i)[1]
         await next(x for x in v.children if getattr(x,'label',None)=='My favorites').callback(self.i)
         self.assertIn('0 results',self.i.screen['content'])
         await next(x for x in self.i.screen['view'].children if getattr(x,'label',None)=='Back').callback(self.i)
         self.assertIn('My Menu',self.i.screen['content'])
-        other=Interaction(10);await mobile.personal_home(other,'1234',public=True);v=self.b.say.call_args.args[2]
+        other=Interaction(10);await mobile.personal_home(other,'1234',public=True);v=mobile.active_panel(other)[1]
         await next(x for x in v.children if getattr(x,'label',None)=='My favorites').callback(other)
         self.assertIn('1 results',other.screen['content'])
     async def test_personal_hub_save_current_question(self):
-        self.seed_post();await mobile.personal_home(self.i,'1234',public=True);v=self.b.say.call_args.args[2]
+        self.seed_post();await mobile.personal_home(self.i,'1234',public=True);v=mobile.active_panel(self.i)[1]
         await next(x for x in v.children if getattr(x,'label',None)=='Favorite').callback(self.i)
         self.b.execute.assert_awaited_with(self.i,'bookmark','participant',['favorite','1234',''],nav='Collections')
     async def test_personal_current_question_navigation(self):
-        self.seed_post();await mobile.personal_home(self.i,'1234',public=True);v=self.b.say.call_args.args[2]
+        self.seed_post();await mobile.personal_home(self.i,'1234',public=True);v=mobile.active_panel(self.i)[1]
         await next(x for x in v.children if getattr(x,'label',None)=='This question').callback(self.i)
         self.assertIn('Reply to the original',self.i.screen['content'])
         await next(x for x in self.i.screen['view'].children if getattr(x,'label',None)=='Back').callback(self.i)
@@ -128,26 +128,26 @@ class MobileTests(unittest.IsolatedAsyncioTestCase):
     async def test_repeat_public_entry_reuses_existing_private_panel(self):
         self.seed_post();await mobile.personal_home(self.i,'1234',public=True)
         new=Interaction();await mobile.personal_home(new,'1234',public=True)
-        self.b.say.assert_awaited_once();new.response.defer.assert_awaited_once_with(thinking=False)
-        self.i.edit_original_response.assert_awaited_once();new.response.edit_message.assert_not_called();new.followup.send.assert_not_called()
+        self.b.say.assert_not_awaited();new.response.defer.assert_awaited_once_with(thinking=False)
+        self.assertEqual(self.i.edit_original_response.await_count,2);new.response.edit_message.assert_not_called();new.followup.send.assert_not_called()
 
     async def test_second_participant_has_independent_panel(self):
         self.seed_post();await mobile.personal_home(self.i,'1234',public=True)
         other=Interaction(10);await mobile.personal_home(other,'1234',public=True)
-        self.assertEqual(self.b.say.await_count,2);self.i.edit_original_response.assert_not_called()
+        self.b.say.assert_not_awaited();self.i.edit_original_response.assert_awaited_once()
         self.assertIs(mobile.active_panel(other)[0],other)
 
-    async def test_slash_reuses_panel_and_deletes_ack(self):
+    async def test_slash_retires_old_panel_and_displays_new(self):
         await mobile.open_home(self.i);other=Interaction();other.message=None
         await mobile.open_home(other)
-        self.b.say.assert_awaited_once();other.response.defer.assert_awaited_once_with(ephemeral=True,thinking=True)
-        self.i.edit_original_response.assert_awaited_once();other.delete_original_response.assert_awaited_once();other.followup.send.assert_not_called()
+        self.b.say.assert_not_awaited();other.response.defer.assert_awaited_once_with(ephemeral=True,thinking=True)
+        self.i.edit_original_response.assert_awaited_once();self.i.delete_original_response.assert_awaited_once();other.edit_original_response.assert_awaited_once();other.delete_original_response.assert_not_awaited();other.followup.send.assert_not_called()
 
     async def test_external_skip_confirmation_reuses_panel(self):
         await mobile.open_home(self.i);public=Interaction();entry=await mobile.begin_external(public)
         await mobile.finish_external(public,'Replacement posted',mobile.home_view(public),entry)
         public.response.defer.assert_awaited_once_with(ephemeral=True,thinking=False)
-        self.i.edit_original_response.assert_awaited_once();self.assertEqual(self.i.edit_original_response.call_args.kwargs['content'],'Replacement posted')
+        self.assertEqual(self.i.edit_original_response.await_count,2);self.assertEqual(self.i.edit_original_response.call_args.kwargs['content'],'Replacement posted')
         public.edit_original_response.assert_not_called();public.followup.send.assert_not_called()
 
     async def test_external_skip_without_panel_edits_initial_ack(self):
@@ -163,7 +163,7 @@ class MobileTests(unittest.IsolatedAsyncioTestCase):
     async def test_expired_panel_allows_fresh_private_entry(self):
         await mobile.open_home(self.i);self.i.is_expired=lambda:True
         new=Interaction();await mobile.open_home(new)
-        self.assertEqual(self.b.say.await_count,2);self.i.edit_original_response.assert_not_called()
+        self.b.say.assert_not_awaited();self.i.edit_original_response.assert_awaited_once()
 
     async def test_closed_panel_does_not_reopen_on_stale_modal(self):
         await mobile.open_home(self.i);v=mobile.active_panel(self.i)[1];cb=AsyncMock()
@@ -175,7 +175,7 @@ class MobileTests(unittest.IsolatedAsyncioTestCase):
     async def test_detached_modal_result_reuses_panel(self):
         await mobile.open_home(self.i);j=Interaction();j.message=None
         await mobile.result(j,'Saved','Settings')
-        self.i.edit_original_response.assert_awaited_once();self.assertEqual(self.i.edit_original_response.call_args.kwargs['content'],'Saved');j.delete_original_response.assert_awaited_once();j.followup.send.assert_not_called()
+        self.assertEqual(self.i.edit_original_response.await_count,2);self.assertEqual(self.i.edit_original_response.call_args.kwargs['content'],'Saved');j.delete_original_response.assert_awaited_once();j.followup.send.assert_not_called()
 
     async def test_public_message_cannot_receive_private_panel_edit(self):
         i=Interaction();i.message=types.SimpleNamespace(flags=types.SimpleNamespace(ephemeral=False))
@@ -214,10 +214,10 @@ class MobileTests(unittest.IsolatedAsyncioTestCase):
         await mobile.route(staff,'Settings','balance');self.assertIn('Permission denied',staff.screen['content'])
         self.b.execute.assert_not_called()
 
-    async def test_switch_owner_and_personal_reuses_one_panel(self):
+    async def test_switch_owner_and_personal_replaces_one_panel(self):
         await mobile.open_home(self.i,'owner');old=mobile.active_panel(self.i)[1]
         j=Interaction();j.message=None;await mobile.open_home(j)
-        self.b.say.assert_awaited_once();j.delete_original_response.assert_awaited_once()
+        self.b.say.assert_not_awaited();self.i.delete_original_response.assert_awaited_once();j.edit_original_response.assert_awaited_once()
         self.assertEqual(mobile.active_panel(j)[1].scope,'personal');self.assertFalse(await old.interaction_check(Interaction()))
         self.assertEqual({x.label for x in mobile.active_panel(j)[1].children},{'💬 My questions','⭐ My saved items','Home','Close','My favorites','Saved items','Unanswered','Uncomfortable','Postponed','My progress'})
 
@@ -227,7 +227,7 @@ class MobileTests(unittest.IsolatedAsyncioTestCase):
         v=mobile.active_panel(j)[1];self.assertEqual(v.scope,'personal')
         await next(x for x in v.children if x.label=='Home').callback(j)
         self.assertEqual({x.label for x in j.screen['view'].children},{'💬 My questions','⭐ My saved items','Home','Close','My favorites','Saved items','Unanswered','Uncomfortable','Postponed','My progress'})
-        self.b.say.assert_awaited_once();j.followup.send.assert_not_called()
+        self.b.say.assert_not_awaited();j.followup.send.assert_not_called()
 
     async def test_owner_result_home_stays_owner(self):
         await mobile.open_home(self.i,'owner');await mobile.result(self.i,'Saved','Settings')
@@ -359,3 +359,78 @@ class MobileTests(unittest.IsolatedAsyncioTestCase):
         cls=next(n for n in source.body if isinstance(n,ast.ClassDef) and n.name=='PostponeView')
         self.assertTrue(any(isinstance(n,ast.Call) and isinstance(n.func,ast.Attribute) and n.func.attr=='choices' for n in ast.walk(cls)))
         self.assertFalse(any(isinstance(n,ast.Call) and isinstance(n.func,ast.Attribute) and n.func.attr=='Select' for n in ast.walk(cls)))
+
+    async def test_owner_ack_before_waiting_for_menu_lock(self):
+        i=Interaction();i.message=None
+        gate=asyncio.Lock();await gate.acquire();mobile.ENTRY_LOCKS[mobile.panel_key(i)]=gate
+        task=asyncio.create_task(mobile.open_home(i,'owner'))
+        await asyncio.sleep(0)
+        i.response.defer.assert_awaited_once_with(ephemeral=True,thinking=True)
+        i.edit_original_response.assert_not_awaited()
+        gate.release();await task
+        self.assertIn('Owner / Staff Menu',i.edit_original_response.call_args.kwargs['content'])
+        self.assertEqual(i.edit_original_response.call_args.kwargs['attachments'],[])
+
+    async def test_public_entry_ack_before_waiting_for_menu_lock(self):
+        i=Interaction();gate=asyncio.Lock();await gate.acquire();mobile.ENTRY_LOCKS[mobile.panel_key(i)]=gate
+        task=asyncio.create_task(mobile.open_panel(i,'Question tools',mobile.home_view(i)))
+        await asyncio.sleep(0)
+        i.response.defer.assert_awaited_once_with(ephemeral=True,thinking=True)
+        i.edit_original_response.assert_not_awaited();gate.release();await task
+        self.assertEqual(i.edit_original_response.call_args.kwargs['content'],'Question tools')
+
+    async def test_explicit_command_does_not_reuse_dismissed_message(self):
+        await mobile.open_home(self.i,'owner')
+        self.i.delete_original_response.side_effect=NotFound()
+        j=Interaction();j.message=None
+        await mobile.open_home(j,'owner')
+        j.response.defer.assert_awaited_once();j.edit_original_response.assert_awaited_once()
+        self.assertIs(mobile.active_panel(j)[0],j)
+        j.followup.send.assert_not_called()
+
+    async def test_export_file_is_separate_and_has_no_menu(self):
+        self.i.message=types.SimpleNamespace(flags=types.SimpleNamespace(ephemeral=True))
+        file=object()
+        await mobile.result(self.i,'Export reply links','Our Answers',file)
+        self.assertEqual(self.i.edit_original_response.call_args.kwargs['attachments'],[])
+        self.i.followup.send.assert_awaited_once()
+        self.assertIs(self.i.followup.send.call_args.kwargs['file'],file)
+        self.assertTrue(self.i.followup.send.call_args.kwargs['ephemeral'])
+        self.assertNotIn('view',self.i.followup.send.call_args.kwargs)
+        self.i.followup.send.reset_mock()
+        await mobile.home(self.i,'personal')
+        self.assertEqual(self.i.edit_original_response.call_args.kwargs['attachments'],[])
+        self.i.followup.send.assert_not_called()
+
+    async def test_real_private_history_pages_clear_attachments_without_export(self):
+        self.seed_post();self.s['posts']['1234']['postponed']=True
+        self.s['consent']['9']=True;core.decline(self.s,1234,9,123)
+        core.bookmark(self.s,9,'1234','favorite');core.bookmark(self.s,9,'1234','remember')
+        self.i.message=types.SimpleNamespace(flags=types.SimpleNamespace(ephemeral=True),attachments=[object()])
+        for label in ('Postponed','Unanswered','Uncomfortable','My favorites','Saved items'):
+            self.i.response.defer.reset_mock()
+            v=mobile.home_view(self.i)
+            await next(x for x in v.children if x.label==label).callback(self.i)
+            kw=self.i.edit_original_response.call_args.kwargs
+            self.assertIn('1 results',kw['content']);self.assertEqual(kw['attachments'],[])
+            self.i.response.defer.assert_awaited_once_with(thinking=False)
+            self.i.followup.send.assert_not_called();self.b.execute.assert_not_called()
+
+    async def test_export_reply_links_requires_confirmation(self):
+        await mobile.route(self.i,'Our Answers','aexport')
+        self.assertIn('Export reply links as CSV?',self.i.screen['content'])
+        self.b.execute.assert_not_called()
+        await next(x for x in self.i.screen['view'].children if x.label=='Confirm').callback(self.i)
+        self.b.execute.assert_awaited_once_with(self.i,'aexport','participant',[],nav='Our Answers')
+
+    async def test_database_save_can_run_off_event_loop(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as tmp:
+            store=core.Store(str(pathlib.Path(tmp)/'db.sqlite3'))
+            try:
+                store.state['settings']['days']=17
+                await asyncio.to_thread(store.save)
+                other=core.Store(str(pathlib.Path(tmp)/'db.sqlite3'))
+                try:self.assertEqual(other.state['settings']['days'],17)
+                finally:other.close()
+            finally:store.close()

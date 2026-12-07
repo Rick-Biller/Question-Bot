@@ -1,3 +1,9 @@
+# Current release: v2.2 interaction and attachment hotfix
+- Implemented: acknowledge menu entry and skip/vote before waiting on per-user locks; retire old panels on explicit slash command; use deferred private webhook edits; perform database saves off the Discord event loop; add command, view and modal error reporting; clear attachments from every panel; use separate file-only private responses for explicit exports; confirm reply-link export; explain unknown answer status when tracking is off.
+- Verified: 120/120 local tests (113 previous cases, updated entry assertions for the intentional reopen behavior, seven new regression checks). Python compilation passed. SQLite worker-thread save verified; question seed and scheduling algorithms unchanged.
+- Pending: live Discord command, interaction and attachment testing; actual PostgreSQL driver behavior; Android, iOS and desktop. No deployment performed. Railway logs are needed to confirm the exact production timeout cause if it persists.
+- No new variables, database schema migration, permissions or privacy changes. Backup existing database and redeploy one worker.
+
 # Build status
 - Implemented, core tested: revised 365-question seed; normalized duplicate prevention; balanced selection; scheduling date arithmetic and defaults; manual extra post logic; persistent SQLite state; reply-link consent/access model.
 - Implemented, awaiting live verification: Discord menu, schedule service, notification and pending send recovery, PostgreSQL backend, management grants, channel checks, import/export, logs, direct reply metadata capture, deleted-link handling.

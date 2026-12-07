@@ -26,7 +26,7 @@ class Store:
             if not self.db.execute('SELECT pg_try_advisory_lock(728410625)').fetchone()[0]:raise RuntimeError('Another bot worker owns this database')
         else:
             Path(path).parent.mkdir(parents=True,exist_ok=True)
-            self.db=sqlite3.connect(path,isolation_level=None)
+            self.db=sqlite3.connect(path,isolation_level=None,check_same_thread=False)
             self.db.execute('PRAGMA journal_mode=WAL')
         self.db.execute('CREATE TABLE IF NOT EXISTS gtk_state (id INTEGER PRIMARY KEY, payload TEXT NOT NULL)')
         row=self.db.execute('SELECT payload FROM gtk_state WHERE id=1').fetchone()

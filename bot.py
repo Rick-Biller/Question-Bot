@@ -16,6 +16,10 @@ store=core.Store(os.getenv('STATE_PATH','state.sqlite3'),os.getenv('DATABASE_URL
 s=store.state; lock=asyncio.Lock(); no_mentions=discord.AllowedMentions.none()
 now=lambda:datetime.now(timezone.utc)
 
+async def persist():
+    # All runtime writes are serialized by lock; do not block Discord acknowledgements.
+    await asyncio.to_thread(store.save)
+
 def allowed(i,permission):
     if i.guild_id!=GUILD:return False
     if i.user.id==OWNER:return True
@@ -43,7 +47,7 @@ async def notify(text,kind='notice'):
         ch=await channel(cid);await ch.send(text[:1900],allowed_mentions=no_mentions);return True
     except Exception:logging.warning('Notification failed (%s)',kind);return False
 async def record(actor,action):
-    core.log(s,actor,action);store.save()
+    core.log(s,actor,action);await persist()
     if s['settings']['log_channel']:await notify(f'Management action: {action}',kind='log')
 
 def make_payload(q,ch,scheduled):
@@ -58,6 +62,9 @@ class DeclineView(discord.ui.View):
         super().__init__(timeout=None)
         if mode!='vote':
             self.remove_item(self.vote_skip);self.remove_item(self.vote_keep)
+    async def on_error(self,i,error,item):
+        mobile.log_failure('Question button',error)
+        await mobile.recover_error(i,'Could not complete that question action. Try My Menu or /menu.')
     @discord.ui.button(label='My Menu',style=discord.ButtonStyle.secondary,custom_id='gtk:personal:v1',row=1)
     async def personal_button(self,i:discord.Interaction,button:discord.ui.Button):
         if not participant(i) or not i.message or i.message.author.id!=client.user.id:return await say(i,'Only participants can open question tools.')
@@ -77,16 +84,17 @@ class DeclineView(discord.ui.View):
         await self.handle(i,'keep')
     async def handle(self,i,action):
         if not participant(i) or not i.message:return await say(i,'Only the two participants can use this button.')
-        async with mobile.ENTRY_LOCKS.setdefault(mobile.panel_key(i),asyncio.Lock()):
-            await self.handle_locked(i,action)
-    async def handle_locked(self,i,action):
         if i.message.author.id!=client.user.id:return await say(i,'This is not a bot question.')
         entry=await mobile.begin_external(i)
+        async with mobile.ENTRY_LOCKS.setdefault(mobile.panel_key(i),asyncio.Lock()):
+            await self.handle_locked(i,action,entry)
+    async def handle_locked(self,i,action,entry):
+        if entry is not None:entry=mobile.active_panel(i) or entry
         async with lock:
             before_events=len(s['skip_events'])
             status=core.request_replacement(s,i.message.id,i.user.id,i.channel_id,PEOPLE,action)
             if status=='invalid':return await mobile.finish_external(i,'This action is unavailable for this question.',mobile.home_view(i,'personal'),entry)
-            store.save()
+            await persist()
             if status=='queued' and not s['pending']:
                 try:await post_replacement(str(i.message.id))
                 except Exception as e:logging.warning('Replacement pending: %s',type(e).__name__)
@@ -110,7 +118,7 @@ class PostponeView(mobile.Panel):
             async with lock:
                 status=core.postpone(s,self.pid,self.uid,self.cid,PEOPLE,None if value=='manual' else int(value),now())
                 if status!='queued':return await mobile.panel_error(i,'Cannot postpone this question: '+status)
-                store.save()
+                await persist()
                 try:await post_replacement(str(self.pid))
                 except Exception as e:logging.warning('Postponement replacement pending: %s',type(e).__name__)
                 text='Postponed. Replacement posted.' if s['posts'][str(self.pid)].get('replaced_by') else 'Postponed. Replacement queued.'
@@ -123,8 +131,9 @@ class UndoDecline(mobile.Panel):
     @discord.ui.button(label='Undo',style=discord.ButtonStyle.secondary)
     async def undo(self,i:discord.Interaction,button:discord.ui.Button):
         if not participant(i) or i.user.id!=self.user:return await say(i,'This is not your choice.')
+        await i.response.defer(thinking=False)
         async with lock:
-            core.undo_skip(s,self.post,self.user);store.save()
+            core.undo_skip(s,self.post,self.user);await persist()
         await mobile.display(i,'Your current choice has been cleared. Any queued or completed replacement is not undone.',mobile.home_view(i,'personal'))
 
 async def send_payload(ch,p):
@@ -144,7 +153,7 @@ async def reconcile():
         else:ok=m.content.endswith(post_body(p))
         if ok:matches.append(m)
     if len(matches)==1:
-        core.commit_post(s,p,matches[0].id);store.save();return True
+        core.commit_post(s,p,matches[0].id);await persist();return True
     return False
 async def post(scheduled=False,qid=None,replacement_for=None):
     if s['pending']:raise ValueError('Unresolved post. Use Schedule → Resolve pending after checking the channel.')
@@ -155,22 +164,22 @@ async def post(scheduled=False,qid=None,replacement_for=None):
     elif qid is None:q=core.choose(s,True,scheduled)
     else:q=next((x for x in core.available(s) if x['id']==qid),None)
     if not q:
-        if scheduled:s['schedule']['status']='exhausted';s['notice']='No available questions. Add or recycle questions, then resume.';store.save()
+        if scheduled:s['schedule']['status']='exhausted';s['notice']='No available questions. Add or recycle questions, then resume.';await persist()
         raise ValueError('No eligible unused question found')
     p=make_payload(q,ch,scheduled)
     if replacement_for:p['replacement_for']=replacement_for
-    s['pending']=p;store.save()
+    s['pending']=p;await persist()
     try:m=await send_payload(ch,p)
     except discord.HTTPException as e:
-        if e.status in (400,401,403,404):s['pending']=None;store.save()
+        if e.status in (400,401,403,404):s['pending']=None;await persist()
         raise
-    core.commit_post(s,p,m.id);store.save();return m
+    core.commit_post(s,p,m.id);await persist();return m
 
 async def post_replacement(original):
     p=s['posts'][original]
     if p.get('replaced_by') or not p.get('replacement_requested'):return
     if not core.choose_replacement(s,original):
-        p.pop('replacement_requested',None);store.save();return
+        p.pop('replacement_requested',None);await persist();return
     return await post(False,replacement_for=original)
 
 class Client(discord.Client):
@@ -184,7 +193,7 @@ class Client(discord.Client):
     async def on_message(self,m):
         if not m.guild or m.guild.id!=GUILD or m.author.id not in PEOPLE or m.author.bot or not m.reference or not m.reference.message_id:return
         async with lock:
-            if core.add_reply(s,m.id,m.reference.message_id,m.author.id,m.channel.id):store.save()
+            if core.add_reply(s,m.id,m.reference.message_id,m.author.id,m.channel.id):await persist()
     async def on_raw_message_delete(self,p):
         if p.guild_id!=GUILD:return
         async with lock:
@@ -194,7 +203,7 @@ class Client(discord.Client):
             if s['declines'].pop(key,None) is not None:removed=True
             before=len(s['skip_events']);s['skip_events']=[e for e in s['skip_events'] if e['post']!=key];removed=removed or before!=len(s['skip_events'])
             if key in s['posts']:s['posts'][key].pop('skip_votes',None);removed=True
-            store.save()
+            await persist()
     async def on_raw_bulk_message_delete(self,p):
         if p.guild_id!=GUILD:return
         async with lock:
@@ -203,7 +212,7 @@ class Client(discord.Client):
                 s['replies'].pop(str(mid),None);s['declines'].pop(str(mid),None)
                 s['skip_events']=[e for e in s['skip_events'] if e['post']!=str(mid)]
                 if str(mid) in s['posts']:s['posts'][str(mid)].pop('skip_votes',None)
-            store.save()
+            await persist()
 client=Client()
 
 @tasks.loop(seconds=20)
@@ -212,7 +221,7 @@ async def ticker():
     async with lock:
         try:
             if s['pending'] and not await reconcile():return
-            if core.migrate(s):store.save()
+            if core.migrate(s):await persist()
             replacement=core.next_replacement(s)
             if replacement:
                 try:await post_replacement(replacement)
@@ -220,10 +229,10 @@ async def ticker():
             if not s['pending'] and core.due_now(s,now()):await post(True)
         except discord.HTTPException as e:
             # Explicit 4xx rejected except rate limit/ambiguous. Avoid consuming a question.
-            if s['pending'] and e.status in (400,401,403,404):s['pending']=None;store.save()
+            if s['pending'] and e.status in (400,401,403,404):s['pending']=None;await persist()
             logging.warning('Scheduled send rejected: HTTP %s',e.status)
         except Exception as e:logging.warning('Scheduler: %s',type(e).__name__)
-        if s['notice'] and await notify(s['notice'].replace('/menu → Schedule','/owner → Schedule')):s['notice']=None;store.save()
+        if s['notice'] and await notify(s['notice'].replace('/menu → Schedule','/owner → Schedule')):s['notice']=None;await persist()
 @ticker.before_loop
 async def before():await client.wait_until_ready()
 
@@ -261,7 +270,6 @@ def dashboard(i):
     sc=s['schedule'];cfg=s['settings'];return f"**💙 Get to Know Each Other**\nStatus: {sc['status']}\nAvailable: {len(core.available(s))} | Posts: {len(s['posts'])}\nDays remaining: {sc['remaining']}\nDaily time: {cfg['time']} ({cfg['zone']})\nSkip mode: {cfg['skip_mode']}\nNext due date: {sc['due'] or 'Not scheduled'}\nPending send: {'yes' if s['pending'] else 'no'}"
 @client.tree.command(name='menu',description='Open your personal question menu',guild=discord.Object(id=GUILD))
 async def menu(i:discord.Interaction):
-    if not participant(i):return await mobile.deny_entry(i)
     await mobile.open_home(i)
 
 @client.tree.command(name='owner',description='Open authorized staff and owner management',guild=discord.Object(id=GUILD))
@@ -287,6 +295,11 @@ async def owner_menu(i:discord.Interaction, question_file:discord.Attachment | N
             except Exception:return await mobile.finish_command(i,'Invalid question file or import failed. No partial import is applied before validation.',mobile.home_view(i,'owner'))
     await mobile.open_home(i,'owner')
 
+@client.tree.error
+async def command_error(i:discord.Interaction,error:app_commands.AppCommandError):
+    mobile.log_failure('Slash command',getattr(error,'original',error))
+    await mobile.recover_error(i,'Could not open that menu. Please try the command again.')
+
 def ids(v):return [int(x.strip()) for x in v.split(',') if x.strip()]
 def yn(v):
     if v.lower() not in ('yes','no'):raise ValueError('Use yes or no')
@@ -297,7 +310,7 @@ def page(items,n,limit=8):
 def link(r):return f"https://discord.com/channels/{GUILD}/{r['channel']}/{r['message']}"
 async def execute(i,a,p,v,nav=None):
     if not mobile.action_allowed(i,a,p):return await mobile.panel_error(i,'Permission denied.') if nav else await say(i,'Permission denied.')
-    await i.response.defer(ephemeral=True,thinking=not (nav and i.message is not None))
+    if not i.response.is_done():await i.response.defer(ephemeral=True,thinking=not (nav and i.message is not None))
     async with lock:
         cfg=s['settings'];sc=s['schedule'];out='Saved.';change=True;file=None
         try:
@@ -314,7 +327,7 @@ async def execute(i,a,p,v,nav=None):
                 ch=await channel(post_record['channel']);
                 if not ch.permissions_for(i.user).view_channel:raise ValueError('Question channel unavailable')
                 if v[2] and v[0]!='remember':raise ValueError('Only Remember can bookmark a reply')
-                key=core.bookmark(s,i.user.id,v[1],v[0],v[2] or None);store.save();change=False;out='Saved to your personal collection. Owner access is optional. Key: '+key
+                key=core.bookmark(s,i.user.id,v[1],v[0],v[2] or None);await persist();change=False;out='Saved to your personal collection. Owner access is optional. Key: '+key
             elif a in ('collection','owner_collection'):
                 change=False;target=v[0] if a=='owner_collection' else str(i.user.id);kind,query,pagenum=v[1:] if a=='owner_collection' else v
                 if kind not in ('all','remember','favorite'):raise ValueError('Invalid collection filter')
@@ -325,9 +338,9 @@ async def execute(i,a,p,v,nav=None):
                     rr=r['reply_record'];items.append(f"{r['kind']} • #{r['qid']} {r['question']}\nKey: {r['key']}\n{link(rr or r)}")
                 out=page(items,pagenum,4)
             elif a=='collection_share':
-                s['collection_share'][str(i.user.id)]=yn(v[0]);store.save();change=False;out='Owner access '+('enabled.' if yn(v[0]) else 'disabled.')
+                s['collection_share'][str(i.user.id)]=yn(v[0]);await persist();change=False;out='Owner access '+('enabled.' if yn(v[0]) else 'disabled.')
             elif a=='unbookmark':
-                s['collections'].get(str(i.user.id),{}).pop(v[0],None);store.save();change=False;out='Removed from your collection if present.'
+                s['collections'].get(str(i.user.id),{}).pop(v[0],None);await persist();change=False;out='Removed from your collection if present.'
             elif a=='revisit':
                 change=False
                 if v[0] not in ('all','answered','unanswered','uncomfortable','replaced','postponed','unknown'):raise ValueError('Invalid filter')
@@ -346,7 +359,7 @@ async def execute(i,a,p,v,nav=None):
                 if v[0] not in core.SKIP_MODES:raise ValueError('Choose one, both or vote')
                 cfg['skip_mode']=v[0];out='Saved. Applies to future question posts.'
             elif a=='skip_share':
-                s['skip_share'][str(i.user.id)]=yn(v[0]);store.save();change=False;out='Sharing updated. Only actions recorded while sharing was enabled can be visible to the other authorized participant. Turning sharing off hides your past actions.'
+                s['skip_share'][str(i.user.id)]=yn(v[0]);await persist();change=False;out='Sharing updated. Only actions recorded while sharing was enabled can be visible to the other authorized participant. Turning sharing off hides your past actions.'
             elif a=='skip_history':
                 change=False
                 if v[2] not in ('all','uncomfortable','vote_skip','vote_keep','undo'):raise ValueError('Invalid action filter')
@@ -469,7 +482,7 @@ async def execute(i,a,p,v,nav=None):
                         await ch.fetch_message(int(r['message']));valid.append(r)
                     except discord.NotFound:s['replies'].pop(r['message'],None);core.remove_bookmarks_for_message(s,r['message'])
                     except (discord.Forbidden,ValueError):continue
-                store.save()
+                await persist()
                 if a=='answers':out=page([f"Participant <@{r['user']}>: {link(r)}" for r in valid],1,20)
                 else:
                     stream=io.StringIO();w=csv.writer(stream);w.writerow(['question','question_message_id','participant_id','reply_link'])
@@ -477,15 +490,15 @@ async def execute(i,a,p,v,nav=None):
                         t=s['posts'][r['post']]['question'];t="'"+t if t.startswith(('=','+','-','@')) else t;w.writerow([t,r['post'],r['user'],link(r)])
                     file=attachment('reply-links.csv',stream.getvalue());out='Export contains question and reply links, not intimate or private message text.'
             elif a=='clear_decline':
-                core.undo_skip(s,v[0],i.user.id);store.save();change=False;out='Your current choice has been cleared if it existed. Historical actions remain until you delete your saved data.'
+                core.undo_skip(s,v[0],i.user.id);await persist();change=False;out='Your current choice has been cleared if it existed. Historical actions remain until you delete your saved data.'
             elif a=='forget':
                 if v[0]!='DELETE':raise ValueError('Type DELETE')
-                core.revoke(s,i.user.id);store.save();change=False;out='Your saved reply links, collections, skip actions, votes and consent removed.'
+                core.revoke(s,i.user.id);await persist();change=False;out='Your saved reply links, collections, skip actions, votes and consent removed.'
             if change:await record(i.user.id,a)
             if nav:await mobile.result(i,out,nav,file)
             else:await say(i,out,file=file)
         except Exception as e:
-            logging.warning('Action %s failed: %s',a,type(e).__name__)
+            mobile.log_failure('Action '+a,e)
             error=str(e)[:500] if isinstance(e,(ValueError,KeyError)) else 'Action failed. Check bot permissions and logs. Pending sends are not retried blindly.'
             if nav:await mobile.result(i,'⚠ '+error,nav)
             else:await say(i,error)

@@ -3,6 +3,7 @@ from __future__ import annotations
 import math
 import asyncio
 import logging
+import traceback
 import discord
 import core
 
@@ -59,7 +60,8 @@ class Panel(discord.ui.View):
             try:await anchor_delete(entry[0])
             except discord.HTTPException:pass
     async def on_error(self,i,error,item):
-        await panel_error(i,'This action could not be completed. Use Home to try again.')
+        log_failure('Panel action',error)
+        await recover_error(i,'This action could not be completed. Reopen your menu if needed.')
     def button(self,label,fn,row=0,style=discord.ButtonStyle.secondary,disabled=False):
         item=discord.ui.Button(label=label,style=style,row=row,disabled=disabled);item.callback=fn;self.add_item(item)
     def choices(self,options,fn,row=0,columns=2):
@@ -117,23 +119,25 @@ async def finish_external(i,text,view,entry=None):
     if entry:
         try:
             await anchor_edit(entry[0],**kw)
-        except discord.NotFound:
+        except discord.HTTPException as exc:
+            if not expired_anchor(exc):raise
             # Expired/dismissed panel: the interaction was a silent public update.
             # Create a fresh private response only if the former panel cannot be edited.
             msg=await i.followup.send(kw['content'],view=view,ephemeral=True,allowed_mentions=B.no_mentions,wait=True)
             remember_panel(i,msg,view)
         else:remember_panel(i,entry[0],view)
     else:
-        await i.edit_original_response(**kw);remember_panel(i,i,view)
+        await finish_command(i,text,view)
 
-async def finish_command(i,text,view,file=None):
+async def finish_command(i,text,view):
     # Slash commands and detached modal submissions require a private ACK.
     # Keep the existing panel and delete the temporary acknowledgement.
-    kw=dict(content=trim(text,1950),view=view,attachments=[file] if file else [],allowed_mentions=B.no_mentions)
+    kw=dict(content=trim(text,1950),view=view,attachments=[],allowed_mentions=B.no_mentions)
     entry=active_panel(i)
     if entry:
         try:await anchor_edit(entry[0],**kw)
-        except discord.NotFound:pass
+        except discord.HTTPException as exc:
+            if not expired_anchor(exc):raise
         else:
             remember_panel(i,entry[0],view)
             try:await i.delete_original_response()
@@ -142,27 +146,57 @@ async def finish_command(i,text,view,file=None):
     await i.edit_original_response(**kw);remember_panel(i,i,view)
 
 async def open_panel(i,text,view,public=True):
+    # Acknowledge before waiting for another action from the same person.
+    entry=active_panel(i) if public else None
+    if not i.response.is_done():
+        if entry:await i.response.defer(thinking=False)
+        else:await i.response.defer(ephemeral=True,thinking=True)
     async with ENTRY_LOCKS.setdefault(panel_key(i),asyncio.Lock()):
-        entry=active_panel(i)
-        if entry and public:
-            await i.response.defer(thinking=False)
-            return await finish_external(i,text,view,entry)
-        if entry:
-            await i.response.defer(ephemeral=True,thinking=True)
-            return await finish_command(i,text,view)
-        await B.say(i,trim(text,1950),view);remember_panel(i,i,view)
+        if entry:return await finish_external(i,text,view,active_panel(i) or entry)
+        return await finish_command(i,text,view)
 
-async def display(i,text,view,file=None,deferred=False):
-    kw=dict(content=trim(text,1950),view=view,attachments=[file] if file else [],allowed_mentions=B.no_mentions)
+async def display(i,text,view,deferred=False):
+    kw=dict(content=trim(text,1950),view=view,attachments=[],allowed_mentions=B.no_mentions)
     if i.message is None:
         if not (deferred or i.response.is_done()):await i.response.defer(ephemeral=True,thinking=True)
-        return await finish_command(i,text,view,file)
+        return await finish_command(i,text,view)
     # A panel update must never change a public question or expose private text.
     flags=getattr(i.message,'flags',None)
     if flags is not None and not flags.ephemeral:raise RuntimeError('Refusing to edit a public message as a private panel')
+    # For real Discord panels use the webhook edit path: explicit empty attachments clear old exports.
+    # Acknowledge before the HTTP edit, keeping the private message in place.
+    if flags is not None and not (deferred or i.response.is_done()):
+        await i.response.defer(thinking=False)
+        deferred=True
     if deferred or i.response.is_done():await i.edit_original_response(**kw)
     else:await i.response.edit_message(**kw)
     remember_panel(i,i,view)
+
+def expired_anchor(exc):
+    return isinstance(exc,discord.NotFound) or getattr(exc,'status',None) in (401,404) or getattr(exc,'code',None) in (10008,10015,10062,50027)
+
+def log_failure(context,error):
+    trace=' > '.join(f'{frame.name}:{frame.lineno}' for frame in traceback.extract_tb(error.__traceback__))
+    logging.error('%s failed: %s code=%s status=%s %s',context,type(error).__name__,getattr(error,'code',None),getattr(error,'status',None),trace)
+
+async def recover_error(i,text):
+    try:
+        entry=active_panel(i)
+        if entry and scope_access(i,entry[1].scope):
+            v=home_view(i,entry[1].scope)
+            if not i.response.is_done():
+                if i.message is not None:await i.response.defer(thinking=False)
+                else:await i.response.defer(ephemeral=True,thinking=True)
+            await anchor_edit(entry[0],content=text,view=v,attachments=[],allowed_mentions=B.no_mentions)
+            remember_panel(i,entry[0],v)
+            if i.message is None:
+                try:await i.delete_original_response()
+                except discord.HTTPException:pass
+            return
+        if not i.response.is_done():await B.say(i,text)
+        elif i.message is None:await i.edit_original_response(content=text,view=None,attachments=[])
+        else:await i.followup.send(text,ephemeral=True,allowed_mentions=B.no_mentions)
+    except Exception as exc:log_failure('Error recovery',exc)
 
 async def panel_error(i,text):
     v=Panel(i);v.nav(row=0)
@@ -197,8 +231,25 @@ async def deny_entry(i):
     else:await B.say(i,'You do not have access to this menu.')
 
 async def open_home(i,scope='personal'):
+    # Slash commands must acknowledge before waiting for a busy menu or building views.
     if not scope_access(i,scope):return await deny_entry(i)
-    await open_panel(i,home_text(i,scope),home_view(i,scope),public=False)
+    await i.response.defer(ephemeral=True,thinking=True)
+    async with ENTRY_LOCKS.setdefault(panel_key(i),asyncio.Lock()):
+        if not scope_access(i,scope):
+            return await i.edit_original_response(content='You do not have access to this menu.',view=None,attachments=[])
+        # An explicit slash command is a fresh entry, even if the previous panel
+        # was dismissed locally (Discord exposes no reliable dismissal signal).
+        # Retire the old panel first so navigation never stacks active menus.
+        view=home_view(i,scope)
+        entry=ACTIVE.pop(panel_key(i),None)
+        if entry:
+            stop=getattr(entry[1],'stop',None)
+            if stop:stop()
+            try:await anchor_delete(entry[0])
+            except discord.HTTPException as exc:
+                if not expired_anchor(exc):log_failure('Retire old panel',exc)
+        await i.edit_original_response(content=trim(home_text(i,scope),1950),view=view,attachments=[],allowed_mentions=B.no_mentions)
+        remember_panel(i,i,view)
 async def home(i,scope=None):
     scope=scope or panel_scope(i)
     if not scope_access(i,scope):return await display(i,'You do not have access to this menu.',Panel(i,scope))
@@ -229,7 +280,10 @@ async def result(i,text,nav,file=None):
         else:await section(j,name)
     v.nav(back,row=0)
     # execute has already acknowledged this private panel interaction.
-    await display(i,text,v,file,deferred=True)
+    if file is not None:
+        await display(i,text+'\nYour requested export is attached separately below.',v,deferred=True)
+        await i.followup.send('Requested export',file=file,ephemeral=True,allowed_mentions=B.no_mentions,wait=True)
+    else:await display(i,text,v,deferred=True)
 
 async def run(i,name,a,values):
     if not permitted(i,a) or group_scope(name)!=group_scope(action_group(a)):return await panel_error(i,'Permission denied.')
@@ -252,6 +306,9 @@ class Entry(discord.ui.Modal):
                 await i.delete_original_response()
             return
         await self.callback_fn(i,[str(f.value).strip() for f in self.fields])
+    async def on_error(self,i,error):
+        log_failure('Modal submit',error)
+        await recover_error(i,'Could not save that form. Reopen the menu and try again.')
 
 async def prompt(i,name,a,defaults=None):
     fields=B.FIELDS[a]; defaults=defaults if defaults is not None else [d for _,d in fields]
@@ -306,6 +363,7 @@ async def route(i,name,a):
             async def cb(j,vals=vals):await confirm(j,name,a,vals,'Apply this reply tracking setting?')
             v.button(label,cb,k//2)
         v.nav(lambda j:section(j,name));return await display(i,'**Reply tracking**\nOpt in to save direct reply links. Disabling removes your saved data.',v)
+    if a=='aexport':return await confirm(i,name,a,[],'**Export reply links as CSV?**\nThis downloads a file. For normal browsing, use My questions.')
     if a=='forget':return await confirm(i,name,a,['DELETE'],'**Delete my saved data?**\nThis removes saved links, collections and skip choices.')
     if a in ('random','stop','pause','resume','test'):return await confirm(i,name,a,[],f'**{a.replace("random","Post random question").title()}?**')
     if a in B.FIELDS:
@@ -387,7 +445,10 @@ async def browse(i,name,kind,filter='all',query='',index=0,action='browse',targe
         async def all_recycle(j):await confirm(j,name,'recycle',['ALL','CONFIRM'],'Return every previously used question to the rotation?')
         v.button('Recycle all',all_recycle,3)
     v.nav(parent or (lambda j:section(j,name)));body='\n'.join(f'**{n+1}.** {trim(r[1],250)}\n  {r[2]}' for n,r in enumerate(chunk)) or 'No matching questions.'
-    await display(i,f'**{GROUPS[name]}** · {filter.title()}\n{len(rows)} results · Page {index+1}/{pages}\n'+(f'Search: {trim(query,80)}\n' if query else '')+(f'Participant: <@{target}>\n' if kind=='skip' and target else '')+'\n'+body,v)
+    hint=''
+    if kind=='posts' and filter=='unanswered' and not B.s['consent'].get(str(i.user.id)):
+        hint='\nReply tracking is off; use All or Unknown to see questions, or enable tracking in Reply privacy.'
+    await display(i,f'**{GROUPS[name]}** · {filter.title()}\n{len(rows)} results · Page {index+1}/{pages}\n'+(f'Search: {trim(query,80)}\n' if query else '')+(f'Participant: <@{target}>\n' if kind=='skip' and target else '')+'\n'+body+hint,v)
 
 async def detail(i,name,kind,row,filter='all',query='',index=0,action='browse',target=None,public=False,parent=None,back_override=None):
     if not permitted(i,action):return await panel_error(i,'Permission denied.')
