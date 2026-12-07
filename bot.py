@@ -17,6 +17,7 @@ if len(PEOPLE)!=2:raise RuntimeError('PARTICIPANT_IDS must contain exactly two d
 store=core.Store(os.getenv('STATE_PATH','state.sqlite3'),os.getenv('DATABASE_URL') or None)
 s=store.state; lock=asyncio.Lock(); no_mentions=discord.AllowedMentions.none()
 now=lambda:datetime.now(timezone.utc)
+view_refresh_queue={}  # Ordered, in-memory retry queue; rebuilt from stored posts at startup.
 
 async def persist():
     # All runtime writes are serialized by lock; do not block Discord acknowledgements.
@@ -70,10 +71,14 @@ def skip_logs_allowed(i):
     return participant(i) and allowed(i,'skip_logs')
 
 class DeclineView(discord.ui.View):
-    def __init__(self,mode='vote',preview=False):
+    def __init__(self,mode='vote',preview=False,vote_count=0,closed=False):
         super().__init__(timeout=None)
         if mode!='vote':
-            self.remove_item(self.vote_skip);self.remove_item(self.vote_keep)
+            self.remove_item(self.vote_skip)
+        else:
+            self.vote_skip.label=f'Vote Skip ({vote_count}/{len(PEOPLE)})'
+            self.vote_skip.disabled=closed
+        self.postpone_button.disabled=closed
         if preview:
             async def noop(i):await i.response.defer(thinking=False)
             for item in self.children:
@@ -82,7 +87,7 @@ class DeclineView(discord.ui.View):
     async def on_error(self,i,error,item):
         mobile.log_failure('Question button',error)
         await mobile.recover_error(i,'Could not complete that question action. Try My Menu or /menu.')
-    @discord.ui.button(label='My Menu',style=discord.ButtonStyle.secondary,custom_id='gtk:personal:v1',row=1)
+    @discord.ui.button(label='My Menu',style=discord.ButtonStyle.primary,custom_id='gtk:personal:v1',row=1)
     async def personal_button(self,i:discord.Interaction,button:discord.ui.Button):
         if not participant(i) or not i.message or i.message.author.id!=client.user.id:return await say(i,'Only participants can open question tools.')
         await mobile.personal_home(i,str(i.message.id),public=True)
@@ -90,15 +95,12 @@ class DeclineView(discord.ui.View):
     async def postpone_button(self,i:discord.Interaction,button:discord.ui.Button):
         if not participant(i) or not i.message or i.message.author.id!=client.user.id:return await say(i,'Only participants can postpone bot questions.')
         await mobile.open_panel(i,'Choose when this question can return to the pool. A replacement will be posted now, without using another day.',PostponeView(i,i.message.id,i.channel_id))
-    @discord.ui.button(label='Uncomfortable to Answer',style=discord.ButtonStyle.secondary,custom_id='gtk:decline:v1')
+    @discord.ui.button(label='Uncomfortable to Answer',style=discord.ButtonStyle.danger,custom_id='gtk:decline:v1',row=0)
     async def decline_button(self,i:discord.Interaction,button:discord.ui.Button):
         await self.handle(i,'uncomfortable')
-    @discord.ui.button(label='Vote Skip',style=discord.ButtonStyle.secondary,custom_id='gtk:vote:skip:v1')
+    @discord.ui.button(label='Vote Skip',style=discord.ButtonStyle.success,custom_id='gtk:vote:skip:v1',row=0)
     async def vote_skip(self,i:discord.Interaction,button:discord.ui.Button):
         await self.handle(i,'skip')
-    @discord.ui.button(label='Keep Question',style=discord.ButtonStyle.secondary,custom_id='gtk:vote:keep:v1')
-    async def vote_keep(self,i:discord.Interaction,button:discord.ui.Button):
-        await self.handle(i,'keep')
     async def handle(self,i,action):
         if not participant(i) or not i.message:return await say(i,'Only the two participants can use this button.')
         if i.message.author.id!=client.user.id:return await say(i,'This is not a bot question.')
@@ -112,18 +114,20 @@ class DeclineView(discord.ui.View):
             status=core.request_replacement(s,i.message.id,i.user.id,i.channel_id,PEOPLE,action)
             if status=='invalid':return await mobile.finish_external(i,'This action is unavailable for this question.',mobile.home_view(i,'personal'),entry)
             await persist()
+            await refresh_question_view(str(i.message.id),i.message)
             if status=='queued' and not s['pending']:
                 try:await post_replacement(str(i.message.id))
                 except Exception as e:logging.warning('Replacement pending: %s',type(e).__name__)
             original=s['posts'][str(i.message.id)]
             if original.get('replaced_by'):text='A replacement question has been posted.'
-            elif status=='waiting':text=('Your keep vote is recorded. No replacement unless both vote to skip.' if action=='keep' else 'Your choice is recorded. Both participants must choose to skip before a replacement is posted.')
+            elif status=='waiting':text='Your choice is recorded. Both participants must choose to skip before a replacement is posted.'
             elif status=='exhausted' or not original.get('replacement_requested'):text='No unused replacement is available. You can retry after questions are added or recycled.'
             else:text='A replacement is queued and will be posted when the bot can send it.'
             if s['settings']['log_channel'] and len(s['skip_events'])>before_events:
                 # General channel logs contain no question, identity, or intimate preference.
                 await notify('Question skip or vote activity recorded. Authorized participants can review permitted details in /owner → Skip History.',kind='log')
-            sharing='Your action is visible to authorized participants in Skip History.' if s['skip_share'].get(str(i.user.id)) else 'Your identity is private in the bot unless you enable sharing in Skip History.'
+            sharing='Your action is visible to authorized participants in Skip History.' if s['skip_share'].get(str(i.user.id)) else 'Named history is private unless you enable sharing in Skip History.'
+            if original.get('skip_mode')=='vote':sharing+=' Both participants can see the vote count.'
         await mobile.finish_external(i,text+' You never have to answer. '+sharing+' The schedule is unchanged.',UndoDecline(i,i.message.id),entry)
 
 class PostponeView(mobile.Panel):
@@ -136,6 +140,7 @@ class PostponeView(mobile.Panel):
                 status=core.postpone(s,self.pid,self.uid,self.cid,PEOPLE,None if value=='manual' else int(value),now())
                 if status!='queued':return await mobile.panel_error(i,'Cannot postpone this question: '+status)
                 await persist()
+                await refresh_question_view(str(self.pid))
                 try:await post_replacement(str(self.pid))
                 except Exception as e:logging.warning('Postponement replacement pending: %s',type(e).__name__)
                 text='Postponed. Replacement posted.' if s['posts'][str(self.pid)].get('replaced_by') else 'Postponed. Replacement queued.'
@@ -151,7 +156,52 @@ class UndoDecline(mobile.Panel):
         await i.response.defer(thinking=False)
         async with lock:
             core.undo_skip(s,self.post,self.user);await persist()
+            await refresh_question_view(str(self.post))
         await mobile.display(i,'Your current choice has been cleared. Any queued or completed replacement is not undone.',mobile.home_view(i,'personal'))
+
+def question_view(p):
+    return DeclineView(p.get('skip_mode','one'),vote_count=core.skip_vote_count(p,PEOPLE),closed=bool(p.get('replacement_requested') or p.get('replaced_by')))
+
+def component_signature(rows):
+    return [[(c['custom_id'],c.get('label'),int(c['style']),bool(c.get('disabled',False))) for c in row.get('components',[]) if c.get('custom_id')] for row in rows]
+
+async def refresh_question_view(pid,message=None):
+    """Call under the state lock. Rebuild from persisted votes, not cached UI state."""
+    pid=str(pid);view_refresh_queue.pop(pid,None)
+    p=s['posts'].get(pid)
+    if not p:return False
+    try:
+        if message is None:
+            ch=await channel(p['channel']);message=await ch.fetch_message(int(pid))
+        if str(message.id)!=pid or str(message.channel.id)!=p['channel'] or message.author.id!=client.user.id:return False
+        view=question_view(p)
+        actual=[row.to_dict() for row in message.components]
+        if component_signature(actual)!=component_signature(view.to_components()):
+            await message.edit(view=view,allowed_mentions=no_mentions)
+        return True
+    except (discord.NotFound,discord.Forbidden):
+        logging.warning('Question button refresh unavailable for message %s',pid)
+        return False
+    except Exception:
+        # Delivery / display failures must not undo a persisted vote or replacement.
+        view_refresh_queue[pid]=None
+        logging.exception('Question button refresh failed for message %s',pid)
+        return False
+
+def queue_vote_refreshes(user):
+    uid=str(user)
+    for pid,p in s['posts'].items():
+        if uid in p.get('skip_votes',{}):view_refresh_queue[pid]=None
+
+class LegacyKeepView(discord.ui.View):
+    """Handle a stale pre-upgrade Keep button until the old post is refreshed."""
+    def __init__(self):super().__init__(timeout=None)
+    @discord.ui.button(label='Keep Question',style=discord.ButtonStyle.secondary,custom_id='gtk:vote:keep:v1')
+    async def old_keep(self,i:discord.Interaction,button:discord.ui.Button):
+        if not participant(i) or not i.message or i.message.author.id!=client.user.id:return await say(i,'Only participants can use question tools.')
+        await i.response.defer(thinking=False)
+        async with lock:
+            await refresh_question_view(str(i.message.id),i.message)
 
 async def send_payload(ch,p,preview=False):
     rendered=presentation.render(p)
@@ -175,7 +225,10 @@ async def reconcile():
         ok=presentation.matches(m,p)
         if ok:matches.append(m)
     if len(matches)==1:
-        core.commit_post(s,p,matches[0].id);await persist();return True
+        core.commit_post(s,p,matches[0].id);await persist()
+        if p.get('replacement_for'):await refresh_question_view(p['replacement_for'])
+        view_refresh_queue[str(matches[0].id)]=None
+        return True
     return False
 async def post(scheduled=False,qid=None,replacement_for=None):
     if s['pending']:raise ValueError('Unresolved post. Use Schedule → Resolve pending after checking the channel.')
@@ -197,6 +250,7 @@ async def post(scheduled=False,qid=None,replacement_for=None):
         if e.status in (400,401,403,404):s['pending']=None;await persist()
         raise
     core.commit_post(s,p,m.id);await persist()
+    if replacement_for:await refresh_question_view(str(replacement_for))
     if scheduled or replacement_for:
         try:await record('system','scheduled' if scheduled else 'replacement',{'label':'Daily question posted' if scheduled else 'Replacement question posted','changes':[],'detail':f"Question #{p['qid']} · Channel <#{p['channel']}> · Message {m.id}"})
         except Exception:logging.exception('Could not save delivery audit')
@@ -206,7 +260,7 @@ async def post_replacement(original):
     p=s['posts'][original]
     if p.get('replaced_by') or not p.get('replacement_requested'):return
     if not core.choose_replacement(s,original):
-        p.pop('replacement_requested',None);await persist();return
+        p.pop('replacement_requested',None);await persist();await refresh_question_view(original);return
     return await post(False,replacement_for=original)
 
 class Client(discord.Client):
@@ -216,7 +270,9 @@ class Client(discord.Client):
     async def setup_hook(self):
         self.add_view(DeclineView())
         self.add_view(DeclineView(preview=True))
-        await self.tree.sync(guild=discord.Object(id=GUILD));ticker.start()
+        self.add_view(LegacyKeepView())
+        view_refresh_queue.update(dict.fromkeys(reversed(s['posts'])))
+        await self.tree.sync(guild=discord.Object(id=GUILD));ticker.start();button_refresh.start()
     async def on_ready(self):logging.info('Bot connected; guild restricted to %s',GUILD)
     async def on_message(self,m):
         if not m.guild or m.guild.id!=GUILD or m.author.id not in PEOPLE or m.author.bot or not m.reference or not m.reference.message_id:return
@@ -263,6 +319,15 @@ async def ticker():
         if s['notice'] and await notify(s['notice'].replace('/menu → Schedule','/owner → Schedule')):s['notice']=None;await persist()
 @ticker.before_loop
 async def before():await client.wait_until_ready()
+
+@tasks.loop(seconds=3)
+async def button_refresh():
+    # One stored post per pass; avoid a burst of edits and repair stale layouts after restart.
+    if not client.is_ready() or not view_refresh_queue:return
+    async with lock:
+        if view_refresh_queue:await refresh_question_view(next(iter(view_refresh_queue)))
+@button_refresh.before_loop
+async def before_buttons():await client.wait_until_ready()
 
 ACTIONS={
  'Schedule':[('Start / restart','start','schedule'),('Extend','extend','schedule'),('Pause','pause','schedule'),('Resume','resume','schedule'),('Stop','stop','schedule'),('Posting schedule settings','timing','schedule'),('Resolve pending send','resolve','schedule')],
@@ -428,7 +493,9 @@ async def execute(i,a,p,v,nav=None):
                 else:
                     ch=await channel(pending['channel']);m=await ch.fetch_message(int(v[0]));
                     if m.author.id!=client.user.id or not presentation.matches(m,pending):raise ValueError('Message does not match pending post')
-                    core.commit_post(s,pending,m.id);out='Recovered.'
+                    core.commit_post(s,pending,m.id);view_refresh_queue[str(m.id)]=None
+                    if pending.get('replacement_for'):view_refresh_queue[str(pending['replacement_for'])]=None
+                    out='Recovered.'
             elif a=='browse':
                 change=False;out=page([f"#{q['id']} [{q['category']}] {'USED' if q['used'] else 'AVAILABLE' if q['enabled'] else 'DISABLED'}: {q['question']}" for q in s['questions'].values() if not q['deleted'] and (v[0].lower() in q['question'].lower() or v[0]==str(q['id']))],v[1])
             elif a=='add':
@@ -496,7 +563,7 @@ async def execute(i,a,p,v,nav=None):
             elif a=='logs':
                 change=False;file=attachment('activity.json',json.dumps(s['logs'],indent=2));out='Management activity only.'
             elif a=='privacy':
-                if not yn(v[0]):core.revoke(s,i.user.id);out='Tracking disabled; your saved links and collections removed.'
+                if not yn(v[0]):queue_vote_refreshes(i.user.id);core.revoke(s,i.user.id);out='Tracking disabled; your saved links and collections removed.'
                 else:s['consent'][str(i.user.id)]=True;s['share'][str(i.user.id)]=yn(v[1]);out='Tracking enabled for future direct replies only. Message text is not copied. Sharing controls access to links.'
             elif a=='history':
                 change=False;items=[]
@@ -527,10 +594,10 @@ async def execute(i,a,p,v,nav=None):
                         t=s['posts'][r['post']]['question'];t="'"+t if t.startswith(('=','+','-','@')) else t;w.writerow([t,r['post'],r['user'],link(r)])
                     file=attachment('reply-links.csv',stream.getvalue());out='Export contains question and reply links, not intimate or private message text.'
             elif a=='clear_decline':
-                core.undo_skip(s,v[0],i.user.id);await persist();change=False;out='Your current choice has been cleared if it existed. Historical actions remain until you delete your saved data.'
+                core.undo_skip(s,v[0],i.user.id);await persist();await refresh_question_view(v[0]);change=False;out='Your current choice has been cleared if it existed. Historical actions remain until you delete your saved data.'
             elif a=='forget':
                 if v[0]!='DELETE':raise ValueError('Type DELETE')
-                core.revoke(s,i.user.id);await persist();change=False;out='Your saved reply links, collections, skip actions, votes and consent removed.'
+                queue_vote_refreshes(i.user.id);core.revoke(s,i.user.id);await persist();change=False;out='Your saved reply links, collections, skip actions, votes and consent removed.'
             if change:
                 event=presentation.describe(a,before_cfg,cfg,before_sc,sc,detail or (out if a=='resolve' else ''))
                 if event:await record(i.user.id,a,event)

@@ -101,6 +101,11 @@ def request_replacement(s,post,user,channel,participants=None,action='uncomforta
     p['replacement_requested']=True
     return 'queued'
 
+def skip_vote_count(post,participants):
+    """Count only distinct, configured participants with a current skip vote."""
+    votes=post.get('skip_votes',{})
+    return sum(votes.get(u)=='skip' for u in {str(x) for x in participants})
+
 def undo_skip(s,post,user):
     pid,uid=str(post),str(user);p=s['posts'].get(pid,{})
     changed=clear_decline(s,pid,uid)

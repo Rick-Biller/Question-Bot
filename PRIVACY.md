@@ -23,3 +23,6 @@ The /menu command and daily My Menu shortcut contain personal tools only. /owner
 
 ## v2.3 audit and previews
 Management activity now retains actor ID, timestamp, event label, configuration changes and operational metadata. Do not put personal or intimate information in custom appearance fields: configured titles/templates/footers may appear in administrative audit records. Test posts contain a sample question with visible configured mentions but no notifications; preview buttons do not record participant actions. No answer content is copied, and the existing skip identity and collection sharing controls remain unchanged.
+
+## v2.4 public vote count
+In vote mode both participants can see the aggregate count (0/2, 1/2, 2/2) on the question button. Because there are only two participants, each may infer whether the other voted from the count and their own action. The public UI does not identify voters or whether a vote came from the Uncomfortable button. Named logs retain opt-in sharing and reason-free behavior. Removing saved data removes stored votes and queues a component refresh.

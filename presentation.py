@@ -31,6 +31,8 @@ def render(p):
     c=settings(p);body=c['question_template'].replace('{question}',p['question']);title=c['title'];footer=c['footer']
     mentions=' '.join([f'<@{v}>' for v in p.get('users',[])]+[f'<@&{v}>' for v in p.get('roles',[])])
     if c['mode']=='embed':
+        # Embed titles are already headings; Discord displays Markdown heading prefixes literally.
+        title=re.sub(r'^\s*#{1,6}\s+', '', title).strip()
         if len(body)>4096 or len(mentions)>2000:raise ValueError('Question or mentions exceed Discord message limits.')
         return {'content':mentions or None,'embed':{'title':title or None,'description':body,'color':int(c['color'],16),'footer':footer}}
     if title and c['text_title_bold']:title=f'**{title}**'
@@ -44,7 +46,9 @@ def matches(message,p):
     if any(str(getattr(c,'custom_id','')).startswith('gtk:preview:') for row in getattr(message,'components',[]) for c in getattr(row,'children',[])):return False
     result=render(p); e=result['embed']
     if e:
-        return any((x.title or None)==e['title'] and x.description==e['description'] and (getattr(getattr(x,'footer',None),'text',None) or '')==e['footer'] for x in message.embeds)
+        # Accept a pre-v2.4 raw heading title for uncertain deliveries across an upgrade.
+        titles={e['title'],p.get('title') or None}
+        return any((x.title or None) in titles and x.description==e['description'] and (getattr(getattr(x,'footer',None),'text',None) or '')==e['footer'] for x in message.embeds)
     return not message.embeds and message.content==result['content']
 
 LABELS={'appearance':'Appearance updated','channels':'Channels updated','mentions':'Mentions updated','balance':'Question balance updated','skip_mode':'Skip mode updated','timing':'Posting settings updated','start':'Schedule started','extend':'Schedule extended','pause':'Schedule paused','resume':'Schedule resumed','stop':'Schedule stopped','add':'Questions added','edit':'Question edited','toggle':'Question availability changed','recycle':'Questions recycled','qimport':'Questions imported','import question file':'Questions imported','grant':'Staff permissions updated','test':'Test post sent','random':'Manual question posted','specific':'Manual question posted','scheduled':'Daily question posted','replacement':'Replacement question posted','resolve':'Pending delivery resolved'}

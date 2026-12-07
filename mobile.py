@@ -345,7 +345,7 @@ async def route(i,name,a):
     if a=='skip_mode':
         v=Panel(i)
         async def selected(j,value):await run(j,name,a,[value])
-        v.choices([(l,k,cfg['skip_mode']==k) for l,k in [('One person','one'),('Both people','both'),('Vote skip','vote')]],selected);v.nav(lambda j:section(j,name));return await display(i,'**Skip mode**\nCurrent: '+cfg['skip_mode']+'\nOne person: either can skip. Both people: both must skip. Vote: both vote to skip or keep. No reason required.',v)
+        v.choices([(l,k,cfg['skip_mode']==k) for l,k in [('One person','one'),('Both people','both'),('Vote skip','vote')]],selected);v.nav(lambda j:section(j,name));return await display(i,'**Skip mode**\nCurrent: '+cfg['skip_mode']+'\nOne person: either can skip. Both people: both must skip. Vote: both vote to skip; doing nothing keeps the question active. Undo is available before replacement. No reason required.',v)
     if a=='balance':return await balance(i,dict(cfg['weights']))
     if a in ('channels','mentions','grant'):return await settings_picker(i,a)
     if a=='appearance':return await appearance(i,dict(cfg))

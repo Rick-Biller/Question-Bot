@@ -50,7 +50,8 @@ test_vote_keep_tie_then_change (test_core.Tests.test_vote_keep_tie_then_change) 
 test_vote_uncomfortable_counts_as_skip (test_core.Tests.test_vote_uncomfortable_counts_as_skip) ... ok
 test_vote_undo_before_threshold (test_core.Tests.test_vote_undo_before_threshold) ... ok
 test_year (test_core.Tests.test_year) ... ok
-test_all_action_routes (test_mobile.MobileTests.test_all_action_routes) ... ok
+test_all_action_routes (test_mobile.MobileTests.test_all_action_routes) ... Executing <Task finished name='Task-2' coro=<MobileTests.test_all_action_routes() done, defined at /mnt/data/gtk-v24/tests/test_mobile.py:57> result=None created at /usr/lib/python3.13/asyncio/runners.py:100> took 0.104 seconds
+ok
 test_all_sections_fit (test_mobile.MobileTests.test_all_sections_fit) ... ok
 test_appearance_buttons_keep_draft (test_mobile.MobileTests.test_appearance_buttons_keep_draft) ... ok
 test_appearance_test_draft_and_restore_defaults (test_mobile.MobileTests.test_appearance_test_draft_and_restore_defaults) ... ok
@@ -132,8 +133,21 @@ test_embed_draft_preview_full_layout_no_mutation (test_v23.SendTests.test_embed_
 test_plain_test_and_real_share_renderer (test_v23.SendTests.test_plain_test_and_real_share_renderer) ... ok
 test_saved_plain_layout_and_audit (test_v23.SendTests.test_saved_plain_layout_and_audit) ... ok
 test_test_declines_without_channel_age_restriction (test_v23.SendTests.test_test_declines_without_channel_age_restriction) ... ok
+test_heading_embed_only_and_legacy_recovery (test_v24.Title.test_heading_embed_only_and_legacy_recovery) ... ok
+test_actual_vote_handler_updates_and_queues_once (test_v24.Views.test_actual_vote_handler_updates_and_queues_once) ... ok
+test_colors_and_no_keep_in_any_mode (test_v24.Views.test_colors_and_no_keep_in_any_mode) ... ok
+test_counts_and_duplicate_votes (test_v24.Views.test_counts_and_duplicate_votes) ... ok
+test_legacy_keep_and_nonparticipant_excluded (test_v24.Views.test_legacy_keep_and_nonparticipant_excluded) ... ok
+test_old_keep_button_only_refreshes (test_v24.Views.test_old_keep_button_only_refreshes) ... ok
+test_postpone_does_not_fabricate_votes (test_v24.Views.test_postpone_does_not_fabricate_votes) ... ok
+test_preview_matches_and_noop (test_v24.Views.test_preview_matches_and_noop) ... ok
+test_refresh_edits_only_public_components (test_v24.Views.test_refresh_edits_only_public_components) ... ok
+test_refresh_retries_transient_failure_and_checks_author (test_v24.Views.test_refresh_retries_transient_failure_and_checks_author) ... ok
+test_restart_persistence (test_v24.Views.test_restart_persistence) ... ok
+test_revoke_queue (test_v24.Views.test_revoke_queue) ... ok
+test_undo_and_uncomfortable (test_v24.Views.test_undo_and_uncomfortable) ... ok
 
 ----------------------------------------------------------------------
-Ran 134 tests in 0.930s
+Ran 147 tests in 1.863s
 
 OK
