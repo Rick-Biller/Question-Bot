@@ -262,7 +262,10 @@ async def personal_area(i,area,back=None):
         command('Export Answers','Our Answers','aexport',3)
         async def tracking(j):await personal_area(j,'privacy')
         v.button('Answer Settings',tracking,3)
-        if not B.s['consent'].get(str(i.user.id)):desc+='\nReply tracking is off. Unanswered status is unknown until you enable it in Answer Settings.'
+        if not B.s.get('channel_tracking',{}).get(str(i.user.id)) or not B.s.get('answer_recovery',{}).get(str(i.user.id)):
+            desc+='\nEnable automatic answers once to record normal messages and recover the current question.'
+            async def enable(j):await automatic_answers_setup(j)
+            v.button('Enable Automatic Answers',enable,3,discord.ButtonStyle.success)
     elif area=='saved':
         title='My Saved Items';desc='Your own saved questions, reply links and favorites.'
         listing('Saved Items','Collections','collection','remember',0,'collection')
@@ -376,6 +379,9 @@ async def result(i,text,nav,file=None,action=None):
         elif action=='recycle':await reset_menu(j)
         else:await section(j,name)
     v.nav(back,row=0)
+    if action=='privacy' and B.s.get('channel_tracking',{}).get(str(i.user.id)):
+        async def answered(j):await browse(j,'Our Answers','posts','answered',action='revisit')
+        v.button('Open Answered',answered,1,discord.ButtonStyle.success)
     # execute has already acknowledged this private panel interaction.
     if file is not None:
         await display(i,text+'\nYour requested export is attached separately below.',v,deferred=True)
@@ -482,11 +488,11 @@ async def route(i,name,a):
         v=Panel(i)
         for k,(label,vals) in enumerate([('Track channel privately',['yes','no','channel']),('Track channel & share',['yes','yes','channel']),('Direct replies only (private)',['yes','no']),('Direct replies & share',['yes','yes']),('Disable & clear',['no','no'])]):
             async def cb(j,vals=vals):
-                message='Enable tracking of every future message you send in the question channel, grouped by the latest question? Only message IDs are stored. Your text can be shown live to you'+(' and the owner participant' if vals[1]=='yes' else '')+' for non-adult questions. Do not send sensitive personal information. Deleted messages are not archived.' if len(vals)>2 else 'Apply this reply tracking setting?'
+                message='Enable tracking of every future message you send in the question channel, grouped by the latest question, and recover your existing messages from the current question? Only message IDs are stored. Your text can be shown live to you'+(' and the owner participant' if vals[1]=='yes' else '')+' for non-adult questions. Do not send sensitive personal information. Deleted messages are not archived.' if len(vals)>2 else 'Apply this reply tracking setting?'
                 await confirm(j,name,a,vals,message)
             v.button(label,cb,k//2)
         status='Channel tracking' if B.s.get('channel_tracking',{}).get(str(i.user.id)) else 'Direct replies only' if B.s['consent'].get(str(i.user.id)) else 'Off'
-        v.nav(lambda j:personal_area(j,'privacy'));return await display(i,'**💬 Answer tracking**\nCurrent: '+status+'\nChannel tracking groups future normal messages and replies under the latest question. Your personal history shows only your own messages. Sharing permits owner review. No message text is stored; adult questions remain link-only. Disabling clears your saved tracking data.',v)
+        v.nav(lambda j:personal_area(j,'privacy'));return await display(i,'**💬 Answer tracking**\nCurrent: '+status+'\nChannel tracking automatically groups normal messages and replies under the latest question. Re-enable channel tracking here to recover existing messages from the current question. Your personal history shows only your own messages. Sharing permits owner review. No message text is stored; adult questions remain link-only. Disabling clears your saved tracking data.',v)
     if a=='aexport':return await confirm(i,name,a,[],'**Export reply links as CSV?**\nThis downloads a file. For normal browsing, use My questions.')
     if a=='forget':return await confirm(i,name,a,['DELETE'],'**Delete my saved data?**\nThis removes saved links, collections and skip choices.')
     if a in ('test','test_mentions'):return await run(i,name,a,[])
@@ -558,6 +564,7 @@ def owner_review_rows(i,query='',filter='all'):
 
 async def owner_answer_history(i,query='',filter='all',index=0):
     if not owner_review_allowed(i):return await panel_error(i,'Question & answer review is available only to the owner who is a participant.')
+    recovery=await recover_history(i,owner=True)
     rows=owner_review_rows(i,query,filter);chunk,index,pages=cut_page(rows,index,3);v=Panel(i,'owner')
     for n,(p,replies) in enumerate(chunk):
         async def open_post(j,pid=p['message']):await owner_answer_detail(j,pid,query,filter,index)
@@ -576,7 +583,24 @@ async def owner_answer_history(i,query='',filter='all',index=0):
     v.button('Previous',prev,3,disabled=index==0);v.button('Next',nxt,3,disabled=index+1>=pages);v.button('Search',search,3);v.button('Filter',choose_filter,3)
     v.nav(lambda j:home(j,'owner'))
     body='\n\n'.join(f'**{n+1}.** {trim(p["question"],240)}\nQuestion #{p["qid"]} · {len(replies)} visible reply(s)' for n,(p,replies) in enumerate(chunk)) or 'No matching posted questions.'
-    await display(i,f'**💬 Questions & Answers**\n{len(rows)} results · Page {index+1}/{pages}\n'+(f'Search: {trim(query,80)}\n' if query else '')+'\n'+body+'\n\nOnly opted-in, permitted messages are shown. No visible replies does not mean nobody answered.',v)
+    await display(i,f'**💬 Questions & Answers**\n{len(rows)} results · Page {index+1}/{pages}\n'+(f'Search: {trim(query,80)}\n' if query else '')+'\n'+body+'\n\nOnly opted-in, permitted messages are shown. No visible replies does not mean nobody answered.'+('\n'+recovery if recovery else ''),v)
+
+async def automatic_answers_setup(i):
+    if not B.participant(i):return await panel_error(i,'Permission denied.')
+    v=Panel(i,'personal')
+    for label,share in [('Enable Private Answers','no'),('Enable & Share with Owner','yes')]:
+        async def choose(j,share=share):
+            await confirm(j,'Our Answers','privacy',['yes',share,'channel'],
+                'Enable automatic tracking of your existing messages from the current question and future question-channel messages? Your messages are grouped by question. Only message IDs are stored. '+('Owner review is allowed.' if share=='yes' else 'Your answer history is private.')+' Deleted messages are not archived.',lambda k:automatic_answers_setup(k))
+        v.button(label,choose,0,discord.ButtonStyle.success if share=='yes' else discord.ButtonStyle.primary)
+    v.nav(lambda j:personal_area(j,'questions'))
+    await display(i,'**💬 Automatic Answers**\nSet this once. You can then type normally; no Save Reply or Discord Reply is needed. Choose whether the owner may review your answers. You can change or clear tracking in Answer Settings.',v)
+
+async def recover_history(i,pid=None,owner=False):
+    adapter=getattr(B,'recover_answers',None)
+    if not adapter:return ''
+    await ack_history(i)
+    return await adapter(i,pid,owner)
 
 async def answer_preview(i,r,owner=False):
     # Production fetches live; test doubles may omit the fetch adapter.
@@ -593,6 +617,7 @@ async def owner_answer_detail(i,pid,query='',filter='all',index=0,reply_page=0):
     post=B.s['posts'].get(str(pid))
     if not post or not review_channel_visible(i,post):return await owner_answer_history(i,query,filter,index)
     await ack_history(i)
+    recovery=await recover_history(i,pid,True)
     replies=review_replies(i,post);chunk,reply_page,pages=cut_page(replies,reply_page,3);v=Panel(i,'owner')
     v.add_item(discord.ui.Button(label='Open original question',url=B.link(post),row=0))
     lines=[];last=None
@@ -608,7 +633,8 @@ async def owner_answer_detail(i,pid,query='',filter='all',index=0,reply_page=0):
     async def refresh(j):await owner_answer_detail(j,pid,query,filter,index,reply_page)
     v.button('Previous',prev,3,disabled=reply_page==0);v.button('Next',nxt,3,disabled=reply_page+1>=pages);v.button('Refresh',refresh,3)
     v.nav(lambda j:owner_answer_history(j,query,filter,index))
-    body='\n'.join(lines) or 'No visible replies. Tracking or sharing may be off, or messages are unavailable.'
+    body='\n'.join(lines) or 'No visible messages. Each participant must enable automatic answers and sharing for owner review.'
+    if recovery:body+='\n'+recovery
     total=len(review_replies(i,post))
     await display(i,f'**💬 Question #{post["qid"]}**\n{trim(post["question"],350)}\n\n**Answers** · {total} visible · Page {reply_page+1}/{pages}\n{body}\n\nLive previews only; use Open answer for full text or link-only sections. No text archive.',v)
 
@@ -617,6 +643,7 @@ async def personal_answer_detail(i,pid,back,index=0):
     post=B.s['posts'].get(str(pid))
     if not post or not review_channel_visible(i,post):return await panel_error(i,'Question unavailable.')
     await ack_history(i)
+    recovery=await recover_history(i,pid)
     rows=core.personal_replies(B.s,i.user.id,pid);chunk,index,pages=cut_page(rows,index,3);v=Panel(i,'personal')
     v.add_item(discord.ui.Button(label='Open original question',url=B.link(post),row=0))
     lines=[]
@@ -631,7 +658,12 @@ async def personal_answer_detail(i,pid,back,index=0):
     async def refresh(j):await personal_answer_detail(j,pid,back,index)
     v.button('Previous',prev,3,disabled=index==0);v.button('Next',nxt,3,disabled=index+1>=pages);v.button('Refresh',refresh,3);v.nav(back)
     total=len(core.personal_replies(B.s,i.user.id,pid))
-    body='\n\n'.join(lines) or 'No tracked messages available. Enable channel tracking in Answer Settings for future messages.'
+    body='\n\n'.join(lines) or 'No messages found in this question window.'
+    if not B.s.get('answer_recovery',{}).get(str(i.user.id)):
+        async def enable(j):await automatic_answers_setup(j)
+        v.button('Enable Automatic Answers',enable,2,discord.ButtonStyle.success)
+        body+='\nEnable automatic answers once to recover the current question and track future messages.'
+    if recovery:body+='\n'+recovery
     await display(i,f'**💬 My Answers**\n{trim(post["question"],350)}\n\n{total} of your messages · Page {index+1}/{pages}\n{body}\n\nOnly your own messages are shown. Live previews are not stored.',v)
 
 async def reset_menu(i):
@@ -678,6 +710,7 @@ async def reset_confirm(i,selected,back=None):
 async def browse(i,name,kind,filter='all',query='',index=0,action='browse',target=None,parent=None,notice=''):
     if not permitted(i,action):return await panel_error(i,'Permission denied.')
     if kind=='pool' and action in ('specific','recycle') and filter=='all':filter='available' if action=='specific' else 'used'
+    recovery=await recover_history(i) if kind=='posts' and action=='revisit' else ''
     try:rows=rows_for(i,kind,filter,query,target)
     except ValueError as e:return await display(i,str(e),home_view(i,group_scope(name)))
     shortcuts=kind=='posts' and permitted(i,'bookmark')
@@ -739,9 +772,12 @@ async def browse(i,name,kind,filter='all',query='',index=0,action='browse',targe
         async def all_recycle(j):await confirm(j,name,'recycle',['ALL','CONFIRM'],'Permanently clear all posted question records, associated saved references and tracked history? Bot messages will be queued for deletion.')
         v.button('Recycle all',all_recycle,3)
     v.nav(parent or (lambda j:personal_area(j,'saved' if name=='Collections' else 'questions')) if name in PERSONAL_GROUPS else parent or (lambda j:section(j,name)));body='\n'.join(f'**{n+1}.** {trim(r[1],250)}\n  {r[2]}' for n,r in enumerate(chunk)) or 'No matching questions.'
-    hint='\nUse the matching numbered Save or Favorite button.' if shortcuts else '\nTap Remove to remove a saved item.' if own_collection else ''
-    if kind=='posts' and filter=='unanswered' and not B.s['consent'].get(str(i.user.id)):
-        hint+='\nAnswer tracking is off; use All or Unknown, or enable tracking in Answer Settings.'
+    hint='\nUse the matching numbered Save or Favorite button.' if shortcuts and rows else '\nTap Remove to remove a saved item.' if own_collection else ''
+    if kind=='posts' and action=='revisit' and not B.s.get('answer_recovery',{}).get(str(i.user.id)):
+        async def enable(j):await automatic_answers_setup(j)
+        v.button('Enable Automatic Answers',enable,3,discord.ButtonStyle.success)
+        hint+='\nEnable automatic answers once to track normal messages and recover the current question.'
+    if recovery:hint+='\n'+recovery
     if kind=='collection' and target:
         if not i.response.is_done():await i.response.defer(thinking=False)
         hint+='\nCollection: '+await member_label(i,target)
@@ -776,10 +812,8 @@ def quick_collection_panel(i,pid,notice=''):
         saved=is_saved(i,pid,kind)
         async def change(j,kind=kind,saved=saved):await collection_change(j,pid,kind,reload,remove=saved)
         v.button(remove_label if saved else label,change,rr,discord.ButtonStyle.danger if saved else discord.ButtonStyle.success)
-    async def replies(j):await answer_picker(j,'Collections',p,reload)
     async def saved_list(j):await browse(j,'Collections','collection','remember',action='collection',parent=reload)
     async def favorites(j):await browse(j,'Collections','collection','favorite',action='collection',parent=reload)
-    v.button('Save Reply',replies,1)
     async def my_answers(j):await personal_answer_detail(j,pid,reload)
     v.button('My Answers',my_answers,1);v.button('Saved Items',saved_list,2);v.button('My Favorites',favorites,2)
     v.nav(row=3)
@@ -822,8 +856,6 @@ async def detail(i,name,kind,row,filter='all',query='',index=0,action='browse',t
             async def save(j):await toggle_item(j,'remember',saved)
             v.button('Remove Favorite' if favorited else 'Favorite',favorite,1)
             v.button('Remove Save' if saved else 'Save',save,1)
-        async def answers(j):await answer_picker(j,name,r,back)
-        v.button('Save Reply',answers,2)
         async def view_answers(j):await personal_answer_detail(j,key,back)
         v.button('My Answers',view_answers,2);act('Clear uncomfortable','clear_decline',[key],2)
     elif kind=='collection':
@@ -887,7 +919,7 @@ async def personal_home(i,pid,public=False):
     v.nav(row=4)
     body='**🩷My Menu💙**\nUse the quick actions for this question or open a personal section.\n**Current question:** '+trim(r['question'],500)
     if not B.s['consent'].get(str(i.user.id)):
-        body+='\nReply tracking is off; unanswered status is unknown until you opt in through /menu.'
+        body+='\nAutomatic answers are off. Open My Questions to enable them once.'
     if public:await open_panel(i,body,v)
     else:await display(i,body,v)
 

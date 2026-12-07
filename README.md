@@ -1,4 +1,26 @@
-# v3.1 — Channel answer history (current)
+# v3.2 — Automatic answer recovery (current)
+
+## Upgrade and one-time setup
+Back up the database, deploy this ZIP with existing variables and one Railway worker. No question changes. The startup log shows `Bot v3.2 connected` and the number of participants with automatic answer tracking enabled. In the Discord Developer Portal, keep Message Content Intent enabled for REST text previews. The gateway still requests guild/message events without the privileged content intent; no content cache is enabled. The private question channel must permit View Channel and Read Message History. No new Railway variables or commands.
+
+Each participant separately opens `/menu` → My Questions → **Enable Automatic Answers** (also available on an empty Answered/My Answers screen). Choose Enable Private Answers or Enable & Share with Owner, then Confirm. Open Answered using the result button. This explicitly authorizes recovery of that participant's messages in the currently active question window and future windows, as well as normal live message tracking. Existing v3.1 tracking consent remains valid for new messages, but expanded recovery of existing messages requires the new confirmation. No per-message Save Reply button or Discord Reply action is needed. If no one has opted in, no recovery is performed. Configure the question channel before enabling.
+
+## Automatic answers
+Normal participant messages and replies in the configured question channel are indexed as message references under the active real question until the next real question. Tests, bot/webhook messages, other users and other channels do not count. The public Save and Favorite question buttons remain. The old Save Reply component redirects to My Menu until startup refresh updates existing real question posts. Personal answer screens no longer offer Save Reply; historical bookmarks are preserved. Personal history displays only the user's own messages. Owner review requires sharing by each author and channel permissions. Ordinary messages have live previews and original links, not stored message bodies; adult/intimacy and direct-only mode remain link-only.
+
+Opening personal Answered/history or owner question review checks the latest known question window for missing message references. Opening or refreshing an individual question checks its own window. Recovery is limited to explicitly authorized windows beginning with the active question at confirmation, uses a per-author persistent cursor, checks at most 100 channel messages per request, and does not cross reset boundaries or pending sends. Refresh again if the page limit is reached. This also recovers accessible messages missed while the bot was offline in authorized windows when reviewed. Prior windows before the new opt-in are not imported; deleted messages cannot be recovered. Live and bulk deletion events remove references, and live preview fetches check whether the original still exists. No hidden archive, no permanent message body storage, no background whole-server scans. See PRIVACY.md.
+
+## Live verification checklist
+1. Deploy and verify the v3.2 startup log. Both participants enable automatic answers once; choose sharing if owner review is desired.
+2. Type a normal message after a real question (not a test). Open `/menu` → My Questions → Answered → My Answers. Check the text or original link. Then open `/owner` → Questions & Answers and verify the permitted messages.
+3. Post a new real question, type another message and verify the original message stays with its first question. Delete a test answer and refresh the answer screen. Confirm it disappears.
+4. If the current question still has no answers, verify both configured participant IDs, channel selection and channel permissions; confirm that the tracking enablement count in Railway logs reflects the intended setup. If links appear but text is unavailable, check Message Content Intent in the Developer Portal. Do not share private answer text or tokens in diagnostic logs.
+
+243 local tests passed (228 retained/updated and 15 new). Compilation and unchanged question files verified. SQLite persistence tested; live Discord, actual discord.py and PostgreSQL integration remain unverified because dependencies/live credentials are unavailable. No deployment performed.
+
+---
+
+# v3.1 — Channel answer history (historical)
 
 ## Upgrade and setup
 Back up the database, deploy this complete source package with existing Railway variables, and run one worker. No question seed changes. The state migrates automatically and preserves existing history and collections. If live answer text previews are desired, open https://discord.com/developers/applications → your app → Bot → Privileged Gateway Intents → enable Message Content Intent and save. This app does not subscribe to the privileged content gateway intent, and disables the message cache; the setting is required for permitted REST message content retrieval. No additional Railway variable is required. The bot needs View Channel and Read Message History in the private question channel. Do not grant Administrator. Maintain the existing adult channel restrictions. If Discord has not granted content access, the original message links still work.

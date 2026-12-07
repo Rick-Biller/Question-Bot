@@ -226,8 +226,23 @@ test_migration_and_no_text (test_v31.Windows.test_migration_and_no_text) ... ok
 test_persisted_tracking (test_v31.Windows.test_persisted_tracking) ... ok
 test_reset_stops_window (test_v31.Windows.test_reset_stops_window) ... ok
 test_window_and_order (test_v31.Windows.test_window_and_order) ... ok
+test_execute_enables_scope_and_persists (test_v32.ProductionRoutes.test_execute_enables_scope_and_persists) ... ok
+test_real_message_handler_indexes_normal_chat_and_excludes_bots (test_v32.ProductionRoutes.test_real_message_handler_indexes_normal_chat_and_excludes_bots) ... ok
+test_existing_test_message_recovers_in_answered_list (test_v32.Recovery.test_existing_test_message_recovers_in_answered_list) ... ok
+test_legacy_channel_opt_in_not_retroactively_expanded (test_v32.Recovery.test_legacy_channel_opt_in_not_retroactively_expanded) ... ok
+test_messages_grouped_until_next_real_question (test_v32.Recovery.test_messages_grouped_until_next_real_question) ... ok
+test_no_access_reports_problem (test_v32.Recovery.test_no_access_reports_problem) ... ok
+test_no_opt_in_no_history_read (test_v32.Recovery.test_no_opt_in_no_history_read) ... ok
+test_no_owner_access_for_other_participant (test_v32.Recovery.test_no_owner_access_for_other_participant) ... ok
+test_personal_and_owner_share_scopes (test_v32.Recovery.test_personal_and_owner_share_scopes) ... ok
+test_prior_questions_not_backfilled_without_consent (test_v32.Recovery.test_prior_questions_not_backfilled_without_consent) ... ok
+test_recovery_cursor_paginates_and_live_event_no_duplicate (test_v32.Recovery.test_recovery_cursor_paginates_and_live_event_no_duplicate) ... ok
+test_reset_boundary_and_revocation (test_v32.Recovery.test_reset_boundary_and_revocation) ... ok
+test_saved_and_favorite_remain_no_reply_button (test_v32.Recovery.test_saved_and_favorite_remain_no_reply_button) ... ok
+test_scope_persisted_sqlite (test_v32.Recovery.test_scope_persisted_sqlite) ... ok
+test_setting_link_from_empty_screen (test_v32.Recovery.test_setting_link_from_empty_screen) ... ok
 
 ----------------------------------------------------------------------
-Ran 228 tests in 1.807s
+Ran 243 tests in 1.857s
 
 OK

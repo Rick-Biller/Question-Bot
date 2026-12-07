@@ -1,4 +1,13 @@
-# v3.1 — Channel answer history (current)
+# v3.2 — Automatic answer recovery (current)
+
+- Removed Save Reply from real question/test layouts and personal question/collection shortcuts; preserved Save and Favorite. A legacy public button redirects to personal menu until refreshed.
+- Added direct one-time consent flow in My Questions and empty answer screens, with private/shared choices and a direct Open Answered result button. Consent persists privately; no management consent event.
+- Added bounded per-question recovery, persistent per-author cursors, current-window opt-in floor, permission/sharing checks, reset/pending safeguards, recovery status and ordinary-message callback regression tests. Existing live tracking remains automatic after enablement. Recovery is on demand when opening/reviewing/refreshing, not background historical import.
+- 243 local tests passed (228 prior, adjusted where UI changed; 15 added). Python compilation passed; question seed/text unchanged. SQLite persistence tested. Live Discord, real discord.py, PostgreSQL and Railway deployment remain unverified. No new Railway variables.
+
+---
+
+# v3.1 — Channel answer history (historical)
 
 - Explicit per-participant expanded channel tracking, with legacy direct-only consent retained. Core groups normal messages and replies by actual question boundaries, including replacement/manual posts, and prevents reassignment after reset. Metadata only; no content archives.
 - Personal Answered list opens own messages directly. Owner review shows shared/authorized messages in time order, with short on-demand non-adult text previews and original links. Adult/intimacy and legacy direct-only answers are link-only. REST permission and content access require live verification. Gateway message content remains off; message cache disabled.

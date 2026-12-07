@@ -129,13 +129,6 @@ class DeclineView(discord.ui.View):
     @discord.ui.button(label='Favorite',emoji='⭐',style=discord.ButtonStyle.success,custom_id='gtk:favorite:v1',row=2)
     async def favorite_button(self,i:discord.Interaction,button:discord.ui.Button):
         await self.quick_bookmark(i,'favorite')
-    @discord.ui.button(label='Save Reply',emoji='💬',style=discord.ButtonStyle.secondary,custom_id='gtk:save:reply:v1',row=2)
-    async def reply_save_button(self,i:discord.Interaction,button:discord.ui.Button):
-        if not participant(i) or not i.message or i.message.author.id!=client.user.id:
-            return await say(i,'Only participants can save bot question replies.')
-        p=s['posts'].get(str(i.message.id))
-        if not p or p['channel']!=str(i.channel_id):return await say(i,'This question is no longer available.')
-        await mobile.open_reply_saver(i,str(i.message.id))
     async def quick_bookmark(self,i,kind):
         if not participant(i) or not i.message or i.message.author.id!=client.user.id:
             return await say(i,'Only participants can save bot questions.')
@@ -244,6 +237,12 @@ class LegacyKeepView(discord.ui.View):
         async with lock:
             await refresh_question_view(str(i.message.id),i.message)
 
+    @discord.ui.button(label='Save Reply',style=discord.ButtonStyle.secondary,custom_id='gtk:save:reply:v1',row=1)
+    async def old_reply_save(self,i:discord.Interaction,button:discord.ui.Button):
+        if not participant(i) or not i.message or i.message.author.id!=client.user.id:return await say(i,'Only participants can use question tools.')
+        await mobile.personal_home(i,str(i.message.id),public=True)
+
+
 async def send_payload(ch,p,preview=False,ping=False):
     rendered=presentation.render(p)
     am=no_mentions if preview and not ping else discord.AllowedMentions(everyone=False,users=[discord.Object(id=int(v)) for v in p['users']],roles=[discord.Object(id=int(v)) for v in p['roles']],replied_user=False)
@@ -316,12 +315,13 @@ class Client(discord.Client):
         self.add_view(LegacyKeepView())
         view_refresh_queue.update(dict.fromkeys(reversed(s['posts'])))
         await self.tree.sync(guild=discord.Object(id=GUILD));ticker.start();button_refresh.start()
-    async def on_ready(self):logging.info('Bot connected; guild restricted to %s',GUILD)
+    async def on_ready(self):
+        logging.info('Bot v3.2 connected; guild restricted to %s; automatic answer tracking enabled for %s/%s participants',GUILD,sum(bool(s['consent'].get(str(u)) and s.get('channel_tracking',{}).get(str(u))) for u in PEOPLE),len(PEOPLE))
     async def on_message(self,m):
         if not m.guild or m.guild.id!=GUILD or m.author.id not in PEOPLE or m.author.bot or getattr(m,'webhook_id',None):return
         if m.type not in (discord.MessageType.default,discord.MessageType.reply):return
         async with lock:
-            if core.track_message(s,m.id,m.author.id,m.channel.id,PEOPLE,getattr(m.reference,'message_id',None)):await persist()
+            if core.track_message(s,m.id,m.author.id,m.channel.id,PEOPLE,getattr(getattr(m,'reference',None),'message_id',None)):await persist()
     async def on_raw_message_delete(self,p):
         if p.guild_id!=GUILD:return
         async with lock:
@@ -467,6 +467,53 @@ def attachment(name,txt):return discord.File(io.BytesIO(txt.encode('utf-8')),fil
 def page(items,n,limit=8):
     n=max(1,int(n or 1));return '\n'.join(items[(n-1)*limit:n*limit])[:1800] or 'No results on this page.'
 def link(r):return f"https://discord.com/channels/{GUILD}/{r['channel']}/{r['message']}"
+async def recover_answers(i,pid=None,owner_review=False):
+    """Recover only consented authors' message IDs inside one known question window.
+    Bounded REST page, with a durable per-author cursor; no message bodies persisted.
+    """
+    if not participant(i) or (owner_review and i.user.id!=OWNER):return ''
+    if pid is None:pid=s.get('question_boundaries',{}).get(str(s['settings']['channel']))
+    if not pid:return ''
+    pid=str(pid);window=core.recovery_window(s,pid)
+    users=core.recovery_users(s,pid,i.user.id,OWNER,PEOPLE,owner_review)
+    if not window or not users:return ''
+    ch_id,upper=window
+    # Snapshot scope objects; revocation or configuration changes during IO invalidate the scan.
+    scopes={u:s['answer_recovery'][u] for u in users}
+    cursors={u:int(scopes[u].get('cursors',{}).get(pid,pid)) for u in users}
+    start=min(cursors.values())
+    if upper is not None and start>=upper-1:return ''
+    try:
+        ch=await channel(ch_id)
+        permissions=ch.permissions_for(i.user)
+        if not (permissions.view_channel and permissions.read_message_history):return 'Cannot recover answers: you lack channel history access.'
+        opts={'limit':100,'after':discord.Object(id=start),'oldest_first':True}
+        if upper is not None:opts['before']=discord.Object(id=upper)
+        records=[];last=start;count=0
+        async for msg in ch.history(**opts):
+            mid=int(msg.id)
+            if mid<=start or (upper is not None and mid>=upper):continue
+            last=max(last,mid);count+=1
+            uid=str(msg.author.id)
+            if uid in cursors and mid>cursors[uid] and not msg.author.bot and not getattr(msg,'webhook_id',None) and msg.type in (discord.MessageType.default,discord.MessageType.reply):records.append((mid,uid))
+        async with lock:
+            current=core.recovery_window(s,pid)
+            if current!=window:return 'Question changed during recovery. Refresh to retry.'
+            allowed_users=core.recovery_users(s,pid,i.user.id,OWNER,PEOPLE,owner_review)
+            valid={u for u in users if u in allowed_users and s['answer_recovery'].get(u) is scopes[u]}
+            added=0;changed=False
+            for mid,uid in records:
+                if uid in valid and str(mid) not in s['replies']:
+                    added+=bool(core.track_message(s,mid,uid,ch_id,PEOPLE))
+            for u in valid:
+                cs=scopes[u].setdefault('cursors',{});next_cursor=upper-1 if upper is not None and count<100 else last
+                if next_cursor>int(cs.get(pid,pid)):cs[pid]=str(next_cursor);changed=True
+            if added or changed:await persist()
+        if count>=100:return f'Recovered {added} message(s). Refresh to check the next 100 messages.'
+        return f'Recovered {added} message(s).' if added else ''
+    except (discord.Forbidden,discord.HTTPException,ValueError):
+        return 'Could not check channel history. Verify View Channel and Read Message History, then refresh.'
+
 async def live_answer(i,r,owner_review=False):
     """Fetch one authorized message on demand; never persist its text or log it."""
     uid=str(i.user.id);mid=str(r['message'])
@@ -696,8 +743,12 @@ async def execute(i,a,p,v,nav=None):
             elif a=='privacy':
                 if not yn(v[0]):queue_vote_refreshes(i.user.id);core.revoke(s,i.user.id);out='Tracking disabled; your saved links and collections removed.'
                 else:
-                    uid=str(i.user.id);s['consent'][uid]=True;s['share'][uid]=yn(v[1]);s['channel_tracking'][uid]=len(v)>2 and v[2]=='channel'
-                    out=('Channel answer tracking enabled for future messages after the latest question.' if s['channel_tracking'][uid] else 'Direct reply tracking enabled for future replies.')+' Only message references are stored. Owner review requires sharing.'
+                    uid=str(i.user.id)
+                    if len(v)>2 and v[2]=='channel':core.enable_channel_answers(s,uid,yn(v[1]))
+                    else:
+                        s['consent'][uid]=True;s['share'][uid]=yn(v[1]);s['channel_tracking'][uid]=False;s.get('answer_recovery',{}).pop(uid,None)
+                    out=('Automatic answers enabled. Existing messages in the current question can be recovered when you open Answered or My Answers; new messages are tracked automatically.' if s['channel_tracking'][uid] else 'Direct reply tracking enabled for future replies.')+' Only message references are stored. Owner review requires sharing.'
+                await persist();change=False  # Personal consent is not a management log event.
             elif a=='history':
                 change=False;items=[]
                 for p in reversed(list(s['posts'].values())):

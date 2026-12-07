@@ -71,7 +71,7 @@ class QuickCollections(unittest.IsolatedAsyncioTestCase):
         e=test_v24.env_for(self.s)
         for mode in core.SKIP_MODES:
             v=e['DeclineView'](mode);p=e['DeclineView'](mode,preview=True)
-            self.assertEqual([x.label for x in v.children if x.row==2],['Save','Favorite','Save Reply'])
+            self.assertEqual([x.label for x in v.children if x.row==2],['Save','Favorite'])
             self.assertEqual([(x.label,x.style) for x in v.children],[(x.label,x.style) for x in p.children])
             i=types.SimpleNamespace(response=types.SimpleNamespace(defer=AsyncMock()))
             await next(x for x in p.children if x.label=='Save').callback(i)
@@ -80,5 +80,5 @@ class QuickCollections(unittest.IsolatedAsyncioTestCase):
         e=test_v24.env_for(self.s);e['mobile'].quick_save_public=AsyncMock();e['mobile'].open_reply_saver=AsyncMock();e['say']=AsyncMock()
         v=e['DeclineView']();i=types.SimpleNamespace(user=types.SimpleNamespace(id=9),message=types.SimpleNamespace(id=1234,author=types.SimpleNamespace(id=99)),channel_id=123)
         await v.save_button.callback(i,None);e['mobile'].quick_save_public.assert_awaited_once_with(i,'1234','remember')
-        await v.reply_save_button.callback(i,None);e['mobile'].open_reply_saver.assert_awaited_once_with(i,'1234')
+        self.assertNotIn('Save Reply',[x.label for x in v.children])
         i.channel_id=456;await v.favorite_button.callback(i,None);self.assertEqual(e['mobile'].quick_save_public.await_count,1);e['say'].assert_awaited_once()
