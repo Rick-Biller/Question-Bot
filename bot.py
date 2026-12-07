@@ -323,7 +323,7 @@ class Client(discord.Client):
         view_refresh_queue.update(dict.fromkeys(reversed(s['posts'])))
         await self.tree.sync(guild=discord.Object(id=GUILD));ticker.start();button_refresh.start()
     async def on_ready(self):
-        logging.info('Bot v3.7 ready; guild=%s question_channel=%s message_content=%s active_question=%s tracking=%s/%s',GUILD,s['settings']['channel'],self.intents.message_content,s.get('question_boundaries',{}).get(str(s['settings']['channel'])) in s['posts'],sum(bool(s['consent'].get(str(u)) and s.get('channel_tracking',{}).get(str(u))) for u in PEOPLE),len(PEOPLE))
+        logging.info('Bot v3.8 ready; guild=%s question_channel=%s message_content=%s active_question=%s tracking=%s/%s',GUILD,s['settings']['channel'],self.intents.message_content,s.get('question_boundaries',{}).get(str(s['settings']['channel'])) in s['posts'],sum(bool(s['consent'].get(str(u)) and s.get('channel_tracking',{}).get(str(u))) for u in PEOPLE),len(PEOPLE))
     async def on_message(self,m):
         if not m.guild or m.guild.id!=GUILD or m.author.id not in PEOPLE or m.author.bot or getattr(m,'webhook_id',None):return
         if m.type not in (discord.MessageType.default,discord.MessageType.reply):return
@@ -564,7 +564,8 @@ async def live_answer(i,r,owner_review=False):
         if str(m.author.id)!=r['user'] or m.author.bot or not authorized():return None
         p=s['posts'][r['post']]
         # Sensitive/adult question sections stay link-only. Do not copy attachments or message bodies into storage.
-        if p.get('adult') or p.get('category')=='intimacy' or not s.get('channel_tracking',{}).get(r['user']):return 'Open original message to read. · Status: '+('Edited' if getattr(m,'edited_at',None) else 'Available')
+        if p.get('adult') or p.get('category')=='intimacy':return 'Sensitive question · Open original message to read. · Status: '+('Edited' if getattr(m,'edited_at',None) else 'Available')
+        if r['user']!=uid and not s.get('channel_tracking',{}).get(r['user']):return 'Direct-reply link only · Open original message to read. · Status: '+('Edited' if getattr(m,'edited_at',None) else 'Available')
         text=m.content
         if owner_review and core.archive.record(s,mid,uid):
             async with lock:

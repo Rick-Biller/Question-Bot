@@ -254,7 +254,7 @@ async def privacy_notice(i,back=None):
     if not B.participant(i):return await panel_error(i,'Only participants can open this menu.')
     v=Panel(i,'personal')
     v.nav(back or (lambda j:home(j,'personal')))
-    await display(i,privacy_notice_text()+ '\n\nIf configured, the owner’s own ordinary-question messages and revisions are encrypted and kept for up to 30 days, including after Discord deletion. Other participants’ deleted or edited versions are not archived.',v)
+    await display(i,privacy_notice_text(),v)
 
 async def data_admin(i,uid=None,notice=''):
     if not group_allowed(i,'Data Administration'):return await panel_error(i,'Owner only.')
@@ -265,7 +265,7 @@ async def data_admin(i,uid=None,notice=''):
             async def pick(j,user=user):await data_admin(j,user)
             v.button(await member_label(i,user),pick,n,discord.ButtonStyle.primary)
         v.nav(lambda j:home(j,'owner'))
-        return await display(i,'**🔐 Data Administration**\nSelect a participant. Participants contact the owner directly for data requests. Record their actual agreement or request here; do not enable sharing without it.',v)
+        return await display(i,'**🔐 Data Administration**\nSelect a participant. Participants contact the owner directly for data requests. Record their actual agreement or request here; do not enable sharing without it.\n\nArchive: eligible owner-authored text and revisions are encrypted for up to 30 days, including after message deletion. Other participants’ deleted or edited versions are not archived. See the deployment privacy policy.',v)
     uid=int(uid)
     if uid not in B.PEOPLE:return await panel_error(i,'Unknown participant.')
     key=str(uid);profile=B.s.get('answer_profile',{}).get(key,'Not configured')
@@ -590,10 +590,12 @@ def owner_review_rows(i,query='',filter='all'):
     q=query.strip().casefold();rows=[]
     for p in B.s['posts'].values():
         if not review_channel_visible(i,p):continue
-        if q and q not in p['question'].casefold() and q not in (str(p['qid']),p['message']):continue
+        if not core.post_matches(B.s,p,q):continue
         replies=review_replies(i,p)
         if filter=='shared' and not replies:continue
         if filter=='none' and replies:continue
+        if filter in CATS and p.get('category')!=filter:continue
+        if filter=='archived' and not any(core.archive.record(B.s,r['message'],i.user.id) for r in replies):continue
         rows.append((p,replies))
     return sorted(rows,key=lambda row:int(row[0]['message']),reverse=True)
 
@@ -603,22 +605,25 @@ async def owner_answer_history(i,query='',filter='all',index=0):
     rows=owner_review_rows(i,query,filter);chunk,index,pages=cut_page(rows,index,3);v=Panel(i,'owner')
     for n,(p,replies) in enumerate(chunk):
         async def open_post(j,pid=p['message']):await owner_answer_detail(j,pid,query,filter,index)
-        v.button(f'View answers {n+1}',open_post,n)
+        v.button(f'View answers {core.post_number(B.s,p)}',open_post,n)
     async def prev(j):await owner_answer_history(j,query,filter,index-1)
     async def nxt(j):await owner_answer_history(j,query,filter,index+1)
     async def search(j):
         async def submit(k,vals):await owner_answer_history(k,vals[0],filter)
-        await j.response.send_modal(Entry(j,'Search questions',[('Question words or ID',query,False,False)],submit))
+        await j.response.send_modal(Entry(j,'Search questions',[('Words, #post number or pool:ID',query,False,False)],submit))
     async def choose_filter(j):
         if not owner_review_allowed(j):return await panel_error(j,'Permission denied.')
         fv=Panel(j,'owner')
         async def picked(k,value):await owner_answer_history(k,query,value)
-        fv.choices([('All questions','all',filter=='all'),('With visible replies','shared',filter=='shared'),('No visible replies','none',filter=='none')],picked)
+        fv.choices([('All questions','all',filter=='all'),('With visible replies','shared',filter=='shared'),('No visible replies','none',filter=='none'),('With archived history','archived',filter=='archived')],picked)
+        async def categories(k):
+            cv=Panel(k,'owner');cv.choices([(label,cat,filter==cat) for cat,label in CATS.items()],picked,columns=2);cv.nav(choose_filter);await display(k,'**Filter by category**',cv)
+        fv.button('Category',categories,2)
         fv.nav(lambda k:owner_answer_history(k,query,filter,index));await display(j,'**Filter questions**',fv)
     v.button('Previous',prev,3,disabled=index==0);v.button('Next',nxt,3,disabled=index+1>=pages);v.button('Search',search,3);v.button('Filter',choose_filter,3)
     v.nav(lambda j:home(j,'owner'))
-    body='\n\n'.join(f'**{n+1}.** {trim(p["question"],240)}\nQuestion #{p["qid"]} · {len(replies)} visible reply(s)' for n,(p,replies) in enumerate(chunk)) or 'No matching posted questions.'
-    await display(i,f'**💬 Questions & Answers**\n{len(rows)} results · Page {index+1}/{pages}\n'+(f'Search: {trim(query,80)}\n' if query else '')+'\n'+body+'\n\nOnly opted-in, permitted messages are shown. No visible replies does not mean nobody answered.'+('\n'+recovery if recovery else ''),v)
+    body='\n\n'.join(f'**Question #{core.post_number(B.s,p)}** · {trim(p["question"],220)}\n{len(replies)} visible reply(s) · Pool ID {p["qid"]}' for n,(p,replies) in enumerate(chunk)) or 'No matching posted questions.'
+    await display(i,f'**💬 Questions & Answers**\n{len(rows)} results · Page {index+1}/{pages} · Newest first\nFilter: {CATS.get(filter,filter.title())}\n'+(f'Search: {trim(query,80)}\n' if query else '')+'\n'+body+'\n\nOnly opted-in, permitted messages are shown. No visible replies does not mean nobody answered.'+('\n'+recovery if recovery else ''),v)
 
 async def automatic_answers_setup(i):
     if not B.participant(i):return await panel_error(i,'Permission denied.')
@@ -639,7 +644,18 @@ async def recover_history(i,pid=None,owner=False):
 async def answer_preview(i,r,owner=False):
     # Production fetches live; test doubles may omit the fetch adapter.
     fetch=getattr(B,'live_answer',None)
-    return await fetch(i,r,owner) if fetch else 'Open original message to read.'
+    preview=await fetch(i,r,owner) if fetch else 'Open original message to read.'
+    if preview is not None:
+        # A direct inline link accompanies the existing button, including link-only sensitive entries.
+        url=B.link(r);link=f'[Open original message](<{url}>)'
+        if 'Open original message to read.' in preview:
+            preview=preview.replace('Open original message to read.',link,1)
+        elif '\nStatus: ' in preview:
+            text,status=preview.rsplit('\nStatus: ',1);preview=text+' · '+link+' · Status: '+status
+        elif ' · Status: ' in preview:
+            text,status=preview.rsplit(' · Status: ',1);preview=text+' · '+link+' · Status: '+status
+        else:preview+=' · '+link
+    return preview
 
 async def ack_history(i):
     # Real panels must acknowledge before Discord message retrieval.
@@ -664,6 +680,7 @@ async def owner_answer_detail(i,pid,query='',filter='all',index=0,reply_page=0):
             if versions:
                 short=lambda text: archive_escape(text[:100])+('…' if len(text)>100 else '')
                 preview=(('Previous: '+short(versions[0][1])+'\n') if len(versions)>1 else '')+'Latest: '+short(versions[-1][1])+'\nStatus: '+('Deleted' if ar.get('deleted') else 'Edited')
+                if not ar.get('deleted'):preview+=' · [Open original message](<'+B.link(r)+'>)'
             elif ar.get('deleted'):preview='🗑️ Deleted · encrypted history unavailable'
         if preview is None:continue
         uid=r['user']
@@ -682,7 +699,7 @@ async def owner_answer_detail(i,pid,query='',filter='all',index=0,reply_page=0):
     body='\n\n'.join(lines) or 'No visible messages. Check the question channel, tracking status and each participant’s sharing preference.'
     if recovery:body+='\n'+recovery
     total=len(review_replies(i,post))
-    await display(i,f'**💬 Question #{post["qid"]}**\n{trim(post["question"],350)}\n\n**Answers** · {total} visible · Page {reply_page+1}/{pages}\n{body}\n\nLive replies and eligible own-message revision history. Deleted messages have no original-message link.',v)
+    await display(i,f'**💬 Question #{core.post_number(B.s,post)}**\n{trim(post["question"],350)}\n\n**Answers** · {total} visible · Page {reply_page+1}/{pages}\n{body}\n\nLive replies and eligible own-message revision history. Deleted messages have no original-message link.',v)
 
 def archive_escape(text):
     return text.replace('@','@\u200b').replace('`','\\`').replace('*','\\*').replace('_','\\_').replace('~','\\~').replace('|','\\|').replace('>','\\>').replace('#','\\#')
@@ -731,7 +748,7 @@ async def personal_answer_detail(i,pid,back,index=0):
     if not B.s.get('answer_recovery',{}).get(str(i.user.id)):
         body+='\nAutomatic answers are not active. Contact the bot owner directly.'
     if recovery:body+='\n'+recovery
-    await display(i,f'**💬 My Answers**\n{trim(post["question"],350)}\n\n{total} of your messages · Page {index+1}/{pages}\n{body}\n\nOnly your own messages are shown. Live previews are not stored.',v)
+    await display(i,f'**💬 My Answers · Question #{core.post_number(B.s,post)}**\n{trim(post["question"],350)}\n\n{total} of your messages · Page {index+1}/{pages}\n{body}\n\nOnly your own messages are shown. Live previews are not stored.',v)
 
 async def reset_menu(i):
     if not permitted(i,'recycle'):return await panel_error(i,'Permission denied.')
@@ -756,7 +773,7 @@ async def reset_picker(i,selected=frozenset(),query='',index=0):
     async def nxt(j):await reload(j,n=index+1)
     async def search(j):
         async def submit(k,vals):await reload(k,q=vals[0],n=0)
-        await j.response.send_modal(Entry(j,'Find posted questions',[('Question words or ID',query,False,False)],submit))
+        await j.response.send_modal(Entry(j,'Find posted questions',[('Words, #post number or pool:ID',query,False,False)],submit))
     v.button('Previous',prev,2,disabled=index==0);v.button('Next',nxt,2,disabled=index+1>=pages);v.button('Search',search,2)
     async def clear(j):await reload(j,frozenset())
     async def finish(j):await reset_confirm(j,selected,lambda k:reload(k))
@@ -797,31 +814,36 @@ async def browse(i,name,kind,filter='all',query='',index=0,action='browse',targe
         async def refresh(j,msg):await browse(j,name,kind,filter,query,index,action,target,parent,notice=msg)
         for n,(key,_,_,record) in enumerate(chunk):
             async def open_item(j,key=key):await choose(j,key)
+            num=core.post_number(B.s,record) if kind=='posts' else n+1
             if shortcuts and filter=='answered':
                 async def open_answers(j,key=key):await personal_answer_detail(j,key,reload)
-                v.button(f'My Answers {n+1}',open_answers,n)
-            else:v.button(f'Open question {n+1}',open_item,n)
+                v.button(f'My Answers {num}',open_answers,n)
+            else:v.button(f'Open question {num}',open_item,n)
             if shortcuts:
                 for item_kind,label in [('remember','Save'),('favorite','Favorite')]:
                     saved=is_saved(i,key,item_kind)
                     async def change(j,key=key,item_kind=item_kind,saved=saved):
                         await collection_change(j,key,item_kind,refresh,remove=saved)
-                    v.button(f'{"Remove " if saved else ""}{label} {n+1}',change,n,discord.ButtonStyle.danger if saved else discord.ButtonStyle.success)
+                    v.button(f'{"Remove " if saved else ""}{label} {num}',change,n,discord.ButtonStyle.danger if saved else discord.ButtonStyle.success)
             else:
                 async def remove(j,record=record):
                     await collection_change(j,record['post'],record['kind'],refresh,reply=record['reply'],remove=True)
                 v.button(f'Remove {n+1}',remove,n,discord.ButtonStyle.danger)
-    else:v.choices([(f'Open question {n+1}',r[0],False) for n,r in enumerate(chunk)],choose,columns=2)
+    else:v.choices([(f'Open question {core.post_number(B.s,r[3]) if kind=="posts" else n+1}',r[0],False) for n,r in enumerate(chunk)],choose,columns=2)
     filters={'pool':[('All','all'),('Available','available'),('Used','used'),('Disabled','disabled')]+[(l,k) for k,l in CATS.items()], 'posts':[(x.title(),x) for x in ('all','answered','unanswered','uncomfortable','replaced','postponed','unknown')], 'collection':[(x.title(),x) for x in ('all','remember','favorite')], 'skip':[('All actions','all'),('Uncomfortable','uncomfortable'),('Vote skip','vote_skip'),('Vote keep','vote_keep'),('Undo','undo')] }[kind]
     async def pick_filter(j,f):await reload(j,f,query,0)
     async def filter_menu(j):
         fv=Panel(j,group_scope(name))
         fv.choices([(l,k,k==filter) for l,k in filters],pick_filter,columns=3 if len(filters)>8 else 2)
-        fv.nav(lambda k:reload(k));await display(j,'**Filter results**\nCurrent: '+filter.title(),fv)
+        if kind=='posts':
+            async def categories(k):
+                cv=Panel(k,group_scope(name));cv.choices([(l,c,c==filter) for c,l in CATS.items()],pick_filter,columns=2);cv.nav(filter_menu);await display(k,'**Filter by category**',cv)
+            fv.button('Category',categories,3)
+        fv.nav(lambda k:reload(k));await display(j,'**Filter results**\nCurrent: '+CATS.get(filter,filter.title()),fv)
     v.button('Filter',filter_menu,2)
     async def search(j):
         async def submit(k,vals):await reload(k,filter,vals[0],0)
-        await j.response.send_modal(Entry(j,'Search',[('Question words or ID',query,False,False)],submit))
+        await j.response.send_modal(Entry(j,'Search',[(('Words, #post number or pool:ID' if kind=='posts' else 'Question words or ID'),query,False,False)],submit))
     async def prev(j):await reload(j,filter,query,index-1)
     async def nxt(j):await reload(j,filter,query,index+1)
     v.button('Previous',prev,2,disabled=index==0);v.button('Next',nxt,2,disabled=index+1>=pages);v.button('Search',search,2,discord.ButtonStyle.primary)
@@ -838,7 +860,7 @@ async def browse(i,name,kind,filter='all',query='',index=0,action='browse',targe
         v.button('Bulk recycle',bulk,3)
         async def all_recycle(j):await confirm(j,name,'recycle',['ALL','CONFIRM'],'Permanently clear all posted question records, associated saved references and tracked history? Bot messages will be queued for deletion.')
         v.button('Recycle all',all_recycle,3)
-    v.nav(parent or (lambda j:personal_area(j,'saved' if name=='Collections' else 'questions')) if name in PERSONAL_GROUPS else parent or (lambda j:section(j,name)));body='\n'.join(f'**{n+1}.** {trim(r[1],250)}\n  {r[2]}' for n,r in enumerate(chunk)) or 'No matching questions.'
+    v.nav(parent or (lambda j:personal_area(j,'saved' if name=='Collections' else 'questions')) if name in PERSONAL_GROUPS else parent or (lambda j:section(j,name)));body='\n'.join(f'**{core.post_number(B.s,r[3]) if kind=="posts" else n+1}.** {trim(r[1],250)}\n  {r[2]}' for n,r in enumerate(chunk)) or 'No matching questions.'
     hint='\nUse the matching numbered Save or Favorite button.' if shortcuts and rows else '\nTap Remove to remove a saved item.' if own_collection else ''
     if kind=='posts' and action=='revisit' and not B.s.get('answer_recovery',{}).get(str(i.user.id)):
         hint+='\nAutomatic answers are not active. Contact the bot owner directly.'
@@ -846,7 +868,7 @@ async def browse(i,name,kind,filter='all',query='',index=0,action='browse',targe
     if kind=='collection' and target:
         if not i.response.is_done():await i.response.defer(thinking=False)
         hint+='\nCollection: '+await member_label(i,target)
-    await display(i,f'**{heading(GROUPS[name])}** · {filter.title()}\n{len(rows)} results · Page {index+1}/{pages}\n'+(f'Search: {trim(query,80)}\n' if query else '')+(f'Participant: <@{target}>\n' if kind=='skip' and target else '')+'\n'+body+hint+('\n\n'+notice if notice else ''),v)
+    await display(i,f'**{heading(GROUPS[name])}** · {CATS.get(filter,filter.title())}\n{len(rows)} results · Page {index+1}/{pages}'+(' · Newest first' if kind=='posts' else '')+'\n'+(f'Search: {trim(query,80)}\n' if query else '')+(f'Participant: <@{target}>\n' if kind=='skip' and target else '')+'\n'+body+hint+('\n\n'+notice if notice else ''),v)
 
 def is_saved(i,pid,kind,reply=None):
     return f'{kind}:{pid}:{reply or ""}' in B.s['collections'].get(str(i.user.id),{})

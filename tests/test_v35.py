@@ -47,7 +47,7 @@ class Status(unittest.IsolatedAsyncioTestCase):
     async def test_status_in_both_views(self):
         f=test_v31.LiveHistory();f.setUp()
         f.ch.fetch_message.side_effect=lambda mid:types.SimpleNamespace(author=types.SimpleNamespace(id=int(f.s['replies'][str(mid)]['user']),bot=False),content=f'Text {mid}',edited_at=object() if mid==1235 else None)
-        await m.personal_answer_detail(f.i,'1234',AsyncMock());self.assertIn('Text 1235\nStatus: Edited',f.i.screen['content']);self.assertIn('Status: Available',f.i.screen['content']);self.assertNotIn('Text 1236',f.i.screen['content'])
-        await m.owner_answer_detail(f.i,'1234');self.assertIn('Text 1235\nStatus: Edited',f.i.screen['content']);self.assertIn('Text 1236\nStatus: Available',f.i.screen['content'])
+        await m.personal_answer_detail(f.i,'1234',AsyncMock());self.assertIn('Text 1235 · [Open original message](<https://discord.com/channels/1/123/1235>) · Status: Edited',f.i.screen['content']);self.assertIn('Status: Available',f.i.screen['content']);self.assertNotIn('Text 1236',f.i.screen['content'])
+        await m.owner_answer_detail(f.i,'1234');self.assertIn('Text 1235 · [Open original message](<https://discord.com/channels/1/123/1235>) · Status: Edited',f.i.screen['content']);self.assertIn('Text 1236 · [Open original message](<https://discord.com/channels/1/123/1236>) · Status: Available',f.i.screen['content'])
     async def test_deleted_removed_not_archived(self):
         f=test_v31.LiveHistory();f.setUp();f.ch.fetch_message.side_effect=f.NotFound();await m.owner_answer_detail(f.i,'1234');self.assertFalse(f.s['replies']);self.assertIn('0 visible',f.i.screen['content'])

@@ -16,7 +16,7 @@ SEED=Path(__file__).with_name('questions.json')
 def normalized(s):
     return ' '.join(re.findall(r'\w+',unicodedata.normalize('NFKC',s).casefold().replace('’',"'").replace("'",'')))
 def fresh():
-    return {'questions':{str(q['id']):dict(q,used=False,enabled=True,deleted=False) for q in json.loads(SEED.read_text())},'posts':{},'reset_cleanup':{},'question_boundaries':{},'reset_boundaries':{},'channel_tracking':{},'answer_recovery':{},'answer_profile':{},'answer_archive':{},'replies':{},'declines':{},'skip_events':[],'skip_share':{},'collections':{},'collection_share':{},'postponed':{},'consent':{},'share':{},'grants':{},'logs':[], 'settings':{**presentation.DEFAULTS,'skip_mode':'one','weights':dict(DEFAULT_WEIGHTS),'days':30,'per_day':1,'time':'00:01','zone':'America/New_York','channel':0,'notify':0,'log_channel':0,'title':'🩷Question of the Day💙','color':'3478F6','mode':'embed','users':[],'roles':[]},'schedule':{'status':'stopped','remaining':0,'due':None,'sent':0,'counts':{},'last':None},'pending':None,'notice':None}
+    return {'questions':{str(q['id']):dict(q,used=False,enabled=True,deleted=False) for q in json.loads(SEED.read_text())},'posts':{},'post_sequence':0,'reset_cleanup':{},'question_boundaries':{},'reset_boundaries':{},'channel_tracking':{},'answer_recovery':{},'answer_profile':{},'answer_archive':{},'replies':{},'declines':{},'skip_events':[],'skip_share':{},'collections':{},'collection_share':{},'postponed':{},'consent':{},'share':{},'grants':{},'logs':[], 'settings':{**presentation.DEFAULTS,'skip_mode':'one','weights':dict(DEFAULT_WEIGHTS),'days':30,'per_day':1,'time':'00:01','zone':'America/New_York','channel':0,'notify':0,'log_channel':0,'title':'🩷Question of the Day💙','color':'3478F6','mode':'embed','users':[],'roles':[]},'schedule':{'status':'stopped','remaining':0,'due':None,'sent':0,'counts':{},'last':None},'pending':None,'notice':None}
 
 class Store:
     """Single worker; SQLite on durable volume or PostgreSQL with a session advisory lock."""
@@ -43,6 +43,7 @@ class Store:
 def migrate(s):
     """Apply versioned seed changes without overwriting custom edits or post snapshots."""
     changed=False
+    if ensure_post_numbers(s):changed=True
     if 'declines' not in s:s['declines']={};changed=True
     for key,default in [('reset_cleanup',{}),('reset_boundaries',{}),('channel_tracking',{}),('answer_recovery',{}),('answer_profile',{}),('answer_archive',{}),('skip_events',[]),('skip_share',{}),('collections',{}),('collection_share',{}),('postponed',{})]:
         if key not in s:s[key]=default;changed=True
@@ -216,9 +217,32 @@ def start(s,days,now,immediate=False):
         s['schedule']['due']=now.astimezone(ZoneInfo(s['settings']['zone'])).date().isoformat()
         s['schedule']['start_now']=True
 
+def ensure_post_numbers(s):
+    """Backfill existing posts in chronological order; never reuse assigned numbers."""
+    posts=s['posts'];original=s.get('post_sequence');counter=max([int(original or 0)]+[int(p.get('post_number',0)) for p in posts.values()]);changed=False
+    for _,p in sorted(posts.items(),key=lambda pair:int(pair[0])):
+        if not p.get('post_number'):
+            counter+=1;p['post_number']=counter;changed=True
+    if original!=counter:s['post_sequence']=counter;changed=True
+    return changed
+
+def post_matches(s,post,query):
+    query=query.strip().casefold()
+    if not query:return True
+    if query.startswith('#'):return query[1:]==str(post_number(s,post))
+    if query.startswith('pool:'):return query[5:].strip()==str(post['qid'])
+    return query in post['question'].casefold() or query in (str(post['qid']),str(post_number(s,post)),str(post['message']))
+
+def post_number(s,post):
+    # Fallback supports pre-migration snapshots and test fixtures; production migrates on startup.
+    if post.get('post_number'):return post['post_number']
+    return 1+sum(int(pid)<int(post['message']) for pid in s['posts'])
+
 def commit_post(s,pending,message_id):
     q=s['questions'][str(pending['qid'])]; q['used']=True;s['postponed'].pop(str(q['id']),None)
-    s['posts'][str(message_id)]={**pending,'message':str(message_id)}
+    ensure_post_numbers(s)
+    s['post_sequence']+=1
+    s['posts'][str(message_id)]={**pending,'message':str(message_id),'post_number':s['post_sequence']}
     mark_boundary(s,pending['channel'],message_id)
     if pending.get('replacement_for'):
         original=s['posts'][str(pending['replacement_for'])]
@@ -439,15 +463,15 @@ def collection_rows(s,viewer,target,owner,participants,kind='all',query=''):
 
 def revisit(s,user,kind='all',query=''):
     u=str(user);answered={r['post'] for r in s['replies'].values() if r['user']==u};out=[]
-    for pid,p in reversed(list(s['posts'].items())):
+    for pid,p in sorted(s['posts'].items(),key=lambda pair:int(pair[0]),reverse=True):
         flags=[]
         if pid in answered:flags.append('answered')
         else:flags.append('unanswered' if s['consent'].get(u) else 'unknown')
         if is_declined(s,pid,u):flags.append('uncomfortable')
         if p.get('replaced_by'):flags.append('replaced')
         if p.get('postponed'):flags.append('postponed')
-        if kind!='all' and kind not in flags:continue
-        if query.casefold() not in p['question'].casefold() and query!=str(p['qid']):continue
+        if kind!='all' and kind not in flags and kind!=p.get('category'):continue
+        if not post_matches(s,p,query):continue
         out.append({**p,'flags':flags})
     return out
 
