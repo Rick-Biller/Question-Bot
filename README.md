@@ -1,3 +1,22 @@
+# v2.3 appearance and activity-log update (current)
+
+## Appearance and test posting
+- `/owner` → Settings → Appearance: select **Embed** or **Plain text**. Choose from ten color presets or enter a custom hex color. Embed color does not apply to plain text.
+- Edit title / color: enter a custom title, or leave the title blank to hide it.
+- Edit body / footer: enter a custom message body containing `{question}` exactly once (up to 900 characters). The placeholder is replaced by the selected question. Discord markdown and line breaks are supported. The optional footer is limited to 200 characters. It appears as an embed footer or a separate plain-text line. Default footer is blank.
+- Text formatting: normal or bold title; compact or spaced lines. Restore default resets the draft, not the saved settings. Save applies the appearance only to future posts. Historical post snapshots remain unchanged.
+- **Test post** in Settings immediately sends a sample using saved appearance, mentions, skip mode and the real question renderer. No confirmation. **Test draft** in Appearance tests unsaved changes using the same renderer, keeps the draft open, and does not change saved settings. Both post to the configured private age-restricted question channel.
+- A test uses a sample question, displays configured mention text but suppresses actual notifications, and displays the real button labels and layout with safe no-op callbacks. Test messages are not tracked questions and cannot consume, skip, postpone, favorite or recycle questions; the test buttons intentionally do nothing. Tests do not consume questions or advance the schedule. Test posts are excluded from pending-send reconciliation.
+- Plain text uses a content-only message with link embeds suppressed. The embed mode uses title, formatted question, optional footer and selected color. No artificial “Test only” embed is used. Test posts remain in the question channel; the bot does not automatically delete them. The private management response identifies the post as a test and links to it.
+
+## Activity logs
+- New management events use descriptive titles, actor, Discord-local timestamp, changed settings (old → new), and operation details, such as import counts, question IDs or test delivery IDs. The configured log channel receives a color-coded embed when the bot has Embed Links, otherwise formatted text. No-change setting saves are not logged as changes; browsing and navigation are not logged. Daily and replacement deliveries also receive audit entries. Test posts are logged as test deliveries only.
+- `/owner` → Settings → Activity logs: search by action, actor or detail; open an individual record; export JSON only when requested. Long values are shortened in the Discord display; the export contains the stored change details. Legacy activity is retained but its missing before/after values cannot be recovered. General skip/vote notifications continue to omit sensitive question text and the participant identity; named skip detail remains in consent-controlled Skip History.
+- No new Railway variables, bot permissions or PostgreSQL schema changes. The new appearance defaults are added to existing state without resetting it. Back up the database and redeploy with a single worker.
+- Validation: 134 local tests (120 existing cases, 14 new regression cases); Python compilation passed. Discord and PostgreSQL dependencies are unavailable in this environment; local tests use a simulated Discord interface, SQLite, and actual renderer/action functions executed with mocked sends. Live mobile/desktop rendering, permissions and PostgreSQL are not verified. No deployment performed.
+
+---
+
 # Get to Know Each Other v2.2-preview
 
 Standalone, single-private-server Discord bot. Default: one balanced random question per day at 12:01 AM America/New_York, 30 posting days. Start manually after setup. No repeat until explicit recycling. 365 revised questions; eight hidden categories. Within scheduled category selection, basic identity/preferences receive priority (first name, general location and favorite movie first in their respective categories). No answer required; no daily footer. New question posts include Uncomfortable to Answer, Postpone Question and My Menu; vote mode adds vote controls. Adult topics are for consenting adults in a private age-restricted channel. The whole mixed channel must be age-restricted; there are no progression locks.

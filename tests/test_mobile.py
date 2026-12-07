@@ -4,6 +4,7 @@ Not a Discord API or device test. The real library must be tested after deployme
 import unittest, asyncio, importlib.util, sys, pathlib, types, ast
 from unittest.mock import AsyncMock
 import core
+import presentation
 ROOT=pathlib.Path(__file__).resolve().parents[1]
 class Item:
     def __init__(self,**kw):self.__dict__.update(kw);self.values=[]
@@ -331,7 +332,19 @@ class MobileTests(unittest.IsolatedAsyncioTestCase):
         await next(x for x in self.i.screen['view'].children if x.label=='Plain text').callback(self.i)
         self.b.execute.assert_not_called()
         await next(x for x in self.i.screen['view'].children if x.label=='Save').callback(self.i)
-        self.b.execute.assert_awaited_with(self.i,'appearance','appearance',[self.s['settings']['title'],'00FFFF','text'],nav='Settings')
+        self.b.execute.assert_awaited_with(self.i,'appearance','appearance',presentation.values({**self.s['settings'],'color':'00FFFF','mode':'text'}),nav='Settings')
+
+    async def test_test_post_executes_immediately_without_confirmation(self):
+        await mobile.route(self.i,'Settings','test')
+        self.b.execute.assert_awaited_once_with(self.i,'test','post',[],nav='Settings')
+
+    async def test_appearance_test_draft_and_restore_defaults(self):
+        draft={**self.s['settings'],'mode':'text','footer':'Sample footer'}
+        await mobile.appearance(self.i,draft)
+        await next(x for x in self.i.screen['view'].children if x.label=='Test draft').callback(self.i)
+        self.b.execute.assert_awaited_once_with(self.i,'test','post',presentation.values(draft),nav='Settings')
+        await next(x for x in self.i.screen['view'].children if x.label=='Restore default').callback(self.i)
+        self.assertIn('Format: **embed**',self.i.screen['content']);self.assertIn('Footer: None',self.i.screen['content'])
 
     async def test_balance_buttons_adjust_one_weight(self):
         await mobile.balance(self.i,dict(core.DEFAULT_WEIGHTS))

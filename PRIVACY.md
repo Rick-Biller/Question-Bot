@@ -20,3 +20,6 @@ Active panel handles exist only in process memory, separately for each user in t
 
 ## v2.0 menu separation
 The /menu command and daily My Menu shortcut contain personal tools only. /owner is restricted by existing management grants; only the configured owner can manage grants or browse another participant's consent-shared saved items. A staff grant alone does not expose a participant's private saved items or reply links. Named skip details retain the participant, permission and sharing checks. Both commands reuse one ephemeral panel per caller when possible; switching to the personal menu replaces the management screen. No new data is collected.
+
+## v2.3 audit and previews
+Management activity now retains actor ID, timestamp, event label, configuration changes and operational metadata. Do not put personal or intimate information in custom appearance fields: configured titles/templates/footers may appear in administrative audit records. Test posts contain a sample question with visible configured mentions but no notifications; preview buttons do not record participant actions. No answer content is copied, and the existing skip identity and collection sharing controls remain unchanged.

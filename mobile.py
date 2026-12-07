@@ -6,6 +6,7 @@ import logging
 import traceback
 import discord
 import core
+import presentation
 
 B=None
 ACTIVE={}  # one live ephemeral panel per (guild, user), never a public message
@@ -365,7 +366,8 @@ async def route(i,name,a):
         v.nav(lambda j:section(j,name));return await display(i,'**Reply tracking**\nOpt in to save direct reply links. Disabling removes your saved data.',v)
     if a=='aexport':return await confirm(i,name,a,[],'**Export reply links as CSV?**\nThis downloads a file. For normal browsing, use My questions.')
     if a=='forget':return await confirm(i,name,a,['DELETE'],'**Delete my saved data?**\nThis removes saved links, collections and skip choices.')
-    if a in ('random','stop','pause','resume','test'):return await confirm(i,name,a,[],f'**{a.replace("random","Post random question").title()}?**')
+    if a=='test':return await run(i,name,a,[])
+    if a in ('random','stop','pause','resume'):return await confirm(i,name,a,[],f'**{a.replace("random","Post random question").title()}?**')
     if a in B.FIELDS:
         defaults={'timing':[cfg['time'],cfg['zone'],str(cfg['days']),str(cfg['per_day'])],'appearance':[cfg['title'],cfg['color'],cfg['mode']]}
         return await prompt(i,name,a,defaults.get(a))
@@ -607,24 +609,41 @@ async def settings_picker(i,a,draft=None):
             v.button('Save',save,1,discord.ButtonStyle.primary);v.button('All',all_,1);v.button('None',none,1);body=f"Target: {draft['key']}\nAllowed: {', '.join(cur) or 'None'}"
     v.nav(lambda j:section(j,name));await display(i,f'**{a.title()}**\n{body}\nChanges apply only after Save.',v)
 
-async def appearance(i,draft):
+async def appearance(i,draft,notice="",deferred=False):
     if not permitted(i,'appearance'):return await panel_error(i,'Permission denied.')
-    v=Panel(i)
-    colors=[('Blue','3478F6'),('Dark blue','174A91'),('Aqua','00FFFF'),('Purple','8055A5'),('Pink','EC4899'),('Red','EF4444'),('Green','22C55E')]
+    draft={**draft,**presentation.settings(draft)};v=Panel(i)
+    colors=[('Blue','3478F6'),('Dark blue','174A91'),('Aqua','00FFFF'),('Purple','8055A5'),('Pink','EC4899'),('Red','EF4444'),('Green','22C55E'),('Orange','F59E0B'),('White','FFFFFF'),('Black','000000')]
     async def color_menu(j):
         vv=Panel(j)
         async def color(k,value):await appearance(k,{**draft,'color':value})
-        vv.choices([(l,k,draft['color'].lower()==k.lower()) for l,k in colors],color)
-        vv.nav(lambda k:appearance(k,draft));await display(j,'**Preset colors**',vv)
+        vv.choices([(l,k,draft['color'].lower()==k.lower()) for l,k in colors],color,columns=3)
+        vv.nav(lambda k:appearance(k,draft));await display(j,'**Preset embed colors**',vv)
     v.button('Preset colors',color_menu,0)
-    async def style(j,value):await appearance(j,{**draft,'mode':value})
-    v.choices([('Embed','embed',draft['mode']=='embed'),('Plain text','text',draft['mode']=='text')],style,1)
     async def custom(j):
         async def submit(k,vals):await appearance(k,{**draft,'title':vals[0],'color':vals[1].lstrip('#')})
-        await j.response.send_modal(Entry(j,'Custom appearance',[('Question title',draft['title'],False,True),('Hex color',draft['color'],False,True)],submit))
-    async def save(j):await run(j,'Settings','appearance',[draft['title'],draft['color'],draft['mode']])
-    v.button('Edit title / color',custom,2);v.button('Save',save,2,discord.ButtonStyle.primary);v.nav(lambda j:section(j,'Settings'))
-    await display(i,f"**Appearance**\nTitle: {trim(draft['title'],100)}\nColor: #{trim(draft['color'],16)}\nStyle: {draft['mode']}\n\nExample question: What's your favorite movie?\nChanges apply after Save.",v)
+        await j.response.send_modal(Entry(j,'Title and color',[('Title (blank hides it)',draft['title'],False,False),('Hex embed color',draft['color'],False,True)],submit))
+    v.button('Edit title / color',custom,0)
+    async def style(j,value):await appearance(j,{**draft,'mode':value})
+    v.choices([('Embed','embed',draft['mode']=='embed'),('Plain text','text',draft['mode']=='text')],style,1)
+    async def layout(j):
+        async def submit(k,vals):await appearance(k,{**draft,'question_template':vals[0],'footer':vals[1]})
+        await j.response.send_modal(Entry(j,'Question layout',[('Body (include {question} once)',draft['question_template'],True,True),('Footer (optional)',draft['footer'],False,False)],submit))
+    async def text_options(j):
+        vv=Panel(j)
+        async def bold(k,value):await appearance(k,{**draft,'text_title_bold':value})
+        async def spacing(k,value):await appearance(k,{**draft,'text_spacing':value})
+        vv.choices([('Normal title',False,not draft['text_title_bold']),('Bold title',True,draft['text_title_bold'])],bold,0)
+        vv.choices([('Compact lines','compact',draft['text_spacing']=='compact'),('Blank lines','spaced',draft['text_spacing']=='spaced')],spacing,1)
+        vv.nav(lambda k:appearance(k,draft));await display(j,'**Plain-text formatting**\nApplies only to plain-text posts.',vv)
+    v.button('Edit body / footer',layout,2);v.button('Text formatting',text_options,2)
+    async def save(j):await run(j,'Settings','appearance',presentation.values(draft))
+    async def test(j):await run(j,'Settings','test',presentation.values(draft))
+    async def reset(j):await appearance(j,{**draft,**presentation.DEFAULTS,'title':'💙 Question of the Day','color':'3478F6','mode':'embed'})
+    v.button('Save',save,3,discord.ButtonStyle.primary)
+    if permitted(i,'test'):v.button('Test draft',test,3)
+    v.button('Restore default',reset,3)
+    v.nav(lambda j:section(j,'Settings'))
+    await display(i,f"**Appearance**\nFormat: **{draft['mode']}** · Color: #{trim(draft['color'],16)} (embed only)\nTitle: {trim(draft['title'],100) or 'Hidden'}\nBody: {trim(draft['question_template'],300)}\nFooter: {trim(draft['footer'],100) or 'None'}\nText title: {'Bold' if draft['text_title_bold'] else 'Normal'} · Spacing: {draft['text_spacing']}\n\nSave applies changes to future posts. Test draft sends a full sample to the question channel without saving or pinging anyone."+("\n\n"+notice if notice else ""),v,deferred=deferred)
 
 async def timing(i,draft):
     if not permitted(i,'timing'):return await panel_error(i,'Permission denied.')
@@ -647,7 +666,7 @@ async def timing(i,draft):
 
 async def activity(i,query='',index=0):
     if not permitted(i,'logs'):return await panel_error(i,'Permission denied.')
-    rows=[r for r in reversed(B.s['logs']) if query.casefold() in str(r).casefold()];chunk,index,pages=cut_page(rows,index,5);v=Panel(i)
+    rows=[r for r in reversed(B.s['logs']) if query.casefold() in (str(r)+' '+presentation.format_event(r)).casefold()];chunk,index,pages=cut_page(rows,index,3);v=Panel(i)
     async def prev(j):await activity(j,query,index-1)
     async def nxt(j):await activity(j,query,index+1)
     async def search(j):
@@ -656,5 +675,10 @@ async def activity(i,query='',index=0):
     async def export(j):await run(j,'Settings','logs',[])
     v.button('Previous',prev,0,disabled=index==0);v.button('Next',nxt,0,disabled=index+1>=pages);v.button('Search',search,0);v.button('Export',export,1);v.nav(lambda j:section(j,'Settings'))
     lines=[]
-    for r in chunk:lines.append(' • '.join(f'{k}: {trim(val,110)}' for k,val in r.items()))
+    for n,r in enumerate(chunk,1):
+        lines.append(f'{n}. '+presentation.format_event(r,limit=480))
+        async def open_(j,r=r):
+            if not permitted(j,'logs'):return await panel_error(j,'Permission denied.')
+            vv=Panel(j,'owner');vv.nav(lambda k:activity(k,query,index));await display(j,presentation.format_event(r,limit=1800),vv)
+        v.button(f'Open {n}',open_,2)
     await display(i,f'**Management activity**\n{len(rows)} results · Page {index+1}/{pages}\n'+'\n\n'.join(lines or ['No activity found.']),v)

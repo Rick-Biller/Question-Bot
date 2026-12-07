@@ -7,6 +7,8 @@ from discord.ext import tasks
 from discord import app_commands
 import core
 import mobile
+import presentation
+from copy import deepcopy
 
 logging.basicConfig(level=logging.INFO,format='%(asctime)s %(levelname)s %(message)s')
 GUILD=int(os.environ['GUILD_ID']); OWNER=int(os.environ['OWNER_ID'])
@@ -46,22 +48,37 @@ async def notify(text,kind='notice'):
     try:
         ch=await channel(cid);await ch.send(text[:1900],allowed_mentions=no_mentions);return True
     except Exception:logging.warning('Notification failed (%s)',kind);return False
-async def record(actor,action):
-    core.log(s,actor,action);await persist()
-    if s['settings']['log_channel']:await notify(f'Management action: {action}',kind='log')
+async def record(actor,action,details=None):
+    core.log(s,actor,action,details or {'label':presentation.LABELS.get(action,action.replace('_',' ').capitalize()),'changes':[],'detail':''});await persist()
+    if s['settings']['log_channel']:
+        event=s['logs'][-1]
+        try:
+            ch=await channel(s['settings']['log_channel'])
+            text=presentation.format_event(event)
+            if ch.permissions_for(ch.guild.me).embed_links:
+                color=0x22C55E if action in ('start','resume','scheduled','replacement','test','random','specific') else 0xF59E0B if action in ('pause','stop','toggle','grant') else 0x3478F6
+                embed=discord.Embed(title=event['label'],description=text.split('\n',1)[1],color=color,timestamp=datetime.fromisoformat(event['at']))
+                await ch.send(embed=embed,allowed_mentions=no_mentions)
+            else:await ch.send(text,allowed_mentions=no_mentions)
+        except Exception:logging.exception('Management log delivery failed')
 
 def make_payload(q,ch,scheduled):
-    cfg=s['settings'];return {'qid':q['id'],'question':q['question'],'category':q['category'],'adult':q['adult'],'channel':str(ch.id),'at':now().isoformat(),'scheduled':scheduled,'per_day':cfg['per_day'],'title':cfg['title'],'color':cfg['color'],'mode':cfg['mode'],'users':cfg['users'][:],'roles':cfg['roles'][:],'skip_mode':cfg['skip_mode']}
+    cfg=s['settings'];return {'qid':q['id'],'question':q['question'],'category':q['category'],'adult':q['adult'],'channel':str(ch.id),'at':now().isoformat(),'scheduled':scheduled,'per_day':cfg['per_day'],**presentation.settings(cfg),'users':cfg['users'][:],'roles':cfg['roles'][:],'skip_mode':cfg['skip_mode']}
 def post_body(p):
-    return f"{p['title']}\n{p['question']}"
+    return presentation.render({**p,'mode':'text','users':[],'roles':[]})['content']
 def skip_logs_allowed(i):
     return participant(i) and allowed(i,'skip_logs')
 
 class DeclineView(discord.ui.View):
-    def __init__(self,mode='vote'):
+    def __init__(self,mode='vote',preview=False):
         super().__init__(timeout=None)
         if mode!='vote':
             self.remove_item(self.vote_skip);self.remove_item(self.vote_keep)
+        if preview:
+            async def noop(i):await i.response.defer(thinking=False)
+            for item in self.children:
+                item.custom_id='gtk:preview:'+item.custom_id
+                item.callback=noop
     async def on_error(self,i,error,item):
         mobile.log_failure('Question button',error)
         await mobile.recover_error(i,'Could not complete that question action. Try My Menu or /menu.')
@@ -136,11 +153,17 @@ class UndoDecline(mobile.Panel):
             core.undo_skip(s,self.post,self.user);await persist()
         await mobile.display(i,'Your current choice has been cleared. Any queued or completed replacement is not undone.',mobile.home_view(i,'personal'))
 
-async def send_payload(ch,p):
-    mentions=' '.join([f'<@{v}>' for v in p['users']]+[f'<@&{v}>' for v in p['roles']]); am=discord.AllowedMentions(everyone=False,users=[discord.Object(id=int(v)) for v in p['users']],roles=[discord.Object(id=int(v)) for v in p['roles']],replied_user=False)
-    if p['mode']=='embed':
-        return await ch.send(content=mentions or None,embed=discord.Embed(title=p['title'],description=p['question'],color=int(p['color'],16)),allowed_mentions=am,view=DeclineView(p.get('skip_mode','one')))
-    return await ch.send((mentions+'\n' if mentions else '')+post_body(p),allowed_mentions=am,view=DeclineView(p.get('skip_mode','one')))
+async def send_payload(ch,p,preview=False):
+    rendered=presentation.render(p)
+    am=no_mentions if preview else discord.AllowedMentions(everyone=False,users=[discord.Object(id=int(v)) for v in p['users']],roles=[discord.Object(id=int(v)) for v in p['roles']],replied_user=False)
+    kw=dict(content=rendered['content'],allowed_mentions=am,view=DeclineView(p.get('skip_mode','one'),preview=preview))
+    data=rendered['embed']
+    if data:
+        em=discord.Embed(title=data['title'],description=data['description'],color=data['color'])
+        if data['footer']:em.set_footer(text=data['footer'])
+        kw['embed']=em
+    else:kw['suppress_embeds']=True
+    return await ch.send(**kw)
 async def reconcile():
     p=s['pending']
     if not p:return True
@@ -149,8 +172,7 @@ async def reconcile():
     matches=[]
     async for m in ch.history(limit=200,after=start,oldest_first=True):
         if m.author.id!=client.user.id:continue
-        if p['mode']=='embed': ok=any(e.title==p['title'] and e.description==p['question'] for e in m.embeds)
-        else:ok=m.content.endswith(post_body(p))
+        ok=presentation.matches(m,p)
         if ok:matches.append(m)
     if len(matches)==1:
         core.commit_post(s,p,matches[0].id);await persist();return True
@@ -168,12 +190,17 @@ async def post(scheduled=False,qid=None,replacement_for=None):
         raise ValueError('No eligible unused question found')
     p=make_payload(q,ch,scheduled)
     if replacement_for:p['replacement_for']=replacement_for
+    presentation.render(p)  # validate length before creating pending delivery
     s['pending']=p;await persist()
     try:m=await send_payload(ch,p)
     except discord.HTTPException as e:
         if e.status in (400,401,403,404):s['pending']=None;await persist()
         raise
-    core.commit_post(s,p,m.id);await persist();return m
+    core.commit_post(s,p,m.id);await persist()
+    if scheduled or replacement_for:
+        try:await record('system','scheduled' if scheduled else 'replacement',{'label':'Daily question posted' if scheduled else 'Replacement question posted','changes':[],'detail':f"Question #{p['qid']} · Channel <#{p['channel']}> · Message {m.id}"})
+        except Exception:logging.exception('Could not save delivery audit')
+    return m
 
 async def post_replacement(original):
     p=s['posts'][original]
@@ -188,6 +215,7 @@ class Client(discord.Client):
         super().__init__(intents=intents,allowed_mentions=no_mentions);self.tree=app_commands.CommandTree(self)
     async def setup_hook(self):
         self.add_view(DeclineView())
+        self.add_view(DeclineView(preview=True))
         await self.tree.sync(guild=discord.Object(id=GUILD));ticker.start()
     async def on_ready(self):logging.info('Bot connected; guild restricted to %s',GUILD)
     async def on_message(self,m):
@@ -291,7 +319,7 @@ async def owner_menu(i:discord.Interaction, question_file:discord.Attachment | N
                     except ValueError as e:
                         if 'Duplicate' not in str(e):raise
                         duplicates+=1
-                s['questions']=temp['questions'];await record(i.user.id,'import question file');return await mobile.finish_command(i,f'Imported {n}; skipped {duplicates} duplicates.',mobile.home_view(i,'owner'))
+                s['questions']=temp['questions'];await record(i.user.id,'import question file',{'label':'Questions imported','changes':[],'detail':f'Added {n}; {duplicates} duplicate(s) skipped.'});return await mobile.finish_command(i,f'Imported {n}; skipped {duplicates} duplicates.',mobile.home_view(i,'owner'))
             except Exception:return await mobile.finish_command(i,'Invalid question file or import failed. No partial import is applied before validation.',mobile.home_view(i,'owner'))
     await mobile.open_home(i,'owner')
 
@@ -313,6 +341,7 @@ async def execute(i,a,p,v,nav=None):
     if not i.response.is_done():await i.response.defer(ephemeral=True,thinking=not (nav and i.message is not None))
     async with lock:
         cfg=s['settings'];sc=s['schedule'];out='Saved.';change=True;file=None
+        before_cfg=deepcopy(cfg);before_sc=deepcopy(sc);detail=''
         try:
             if not mobile.action_allowed(i,a,p):raise ValueError('Permission denied')
             if s['pending'] and a in ('start','extend','pause','resume','stop','timing','channels','edit','toggle','recycle','qimport'):raise ValueError('Resolve the pending post first')
@@ -398,27 +427,30 @@ async def execute(i,a,p,v,nav=None):
                 elif v[0]=='RETRY':s['pending']=None;out='Pending cleared. Only use if you confirmed nothing was sent.'
                 else:
                     ch=await channel(pending['channel']);m=await ch.fetch_message(int(v[0]));
-                    if m.author.id!=client.user.id or not (any(e.title==pending['title'] and e.description==pending['question'] for e in m.embeds) if pending['mode']=='embed' else m.content.endswith(post_body(pending))):raise ValueError('Message does not match pending post')
+                    if m.author.id!=client.user.id or not presentation.matches(m,pending):raise ValueError('Message does not match pending post')
                     core.commit_post(s,pending,m.id);out='Recovered.'
             elif a=='browse':
                 change=False;out=page([f"#{q['id']} [{q['category']}] {'USED' if q['used'] else 'AVAILABLE' if q['enabled'] else 'DISABLED'}: {q['question']}" for q in s['questions'].values() if not q['deleted'] and (v[0].lower() in q['question'].lower() or v[0]==str(q['id']))],v[1])
             elif a=='add':
                 temp={'questions':{k:dict(q) for k,q in s['questions'].items()}};added=[core.add(temp,t,v[0],yn(v[2])) for t in v[1].splitlines() if t.strip()]
                 if not added:raise ValueError('No questions')
-                s['questions']=temp['questions'];out=f'Added {len(added)} questions.'
-            elif a=='edit':core.edit(s,int(v[0]),v[1],v[2],yn(v[3]))
+                s['questions']=temp['questions'];out=f'Added {len(added)} questions.';detail=out
+            elif a=='edit':
+                q_before=deepcopy(s['questions'][str(int(v[0]))]);core.edit(s,int(v[0]),v[1],v[2],yn(v[3]));change=q_before!=s['questions'][str(int(v[0]))];detail=f"Question #{v[0]} · Category: {q_before['category']} → {v[2]}"
             elif a=='toggle':
                 q=s['questions'][str(int(v[0]))]
                 if v[2]!='CONFIRM' or v[1] not in ('delete','disable','enable') or q['deleted']:raise ValueError('Invalid action or confirmation')
+                old=(q['deleted'],q['enabled'])
                 if v[1]=='delete':q.update(deleted=True,enabled=False)
                 else:q['enabled']=v[1]=='enable'
+                change=old!=(q['deleted'],q['enabled']);detail=f"Question #{q['id']} · {v[1].title()}"
             elif a=='recycle':
                 if v[1]!='CONFIRM':raise ValueError('Type CONFIRM')
                 targets=[q for q in s['questions'].values() if q['used'] and not q['deleted'] and (v[0]=='ALL' or q['id'] in ids(v[0]))]
                 n=sum(core.recycle_question(s,q) for q in targets)
-                out=f'Recycled {n} questions; queued replacements cannot be recycled yet.'
+                out=f'Recycled {n} questions; queued replacements cannot be recycled yet.';detail=out;change=bool(n)
             elif a in ('random','specific'):
-                m=await post(False,int(v[0]) if a=='specific' else None);out=f'Posted: {m.jump_url}'
+                m=await post(False,int(v[0]) if a=='specific' else None);out=f'Posted: {m.jump_url}';detail=f"Question #{s['posts'][str(m.id)]['qid']} · Message {m.id}"
             elif a=='preview':change=False;out=s['questions'][str(int(v[0]))]['question']
             elif a=='qexport':
                 change=False;file=attachment('questions.json',json.dumps([{'question':q['question'],'category':q['category'],'adult':q['adult']} for q in s['questions'].values() if not q['deleted']],ensure_ascii=False,indent=2));out='Question pool only; no private replies.'
@@ -431,7 +463,7 @@ async def execute(i,a,p,v,nav=None):
                     except ValueError as e:
                         if 'Duplicate' not in str(e):raise
                         duplicates+=1
-                s['questions']=temp['questions'];out=f'Imported {n}; skipped {duplicates} duplicates.'
+                s['questions']=temp['questions'];out=f'Imported {n}; skipped {duplicates} duplicates.';detail=out;change=bool(n)
             elif a=='channels':
                 channels=[int(x or 0) for x in v];ch=await channel(channels[0]);
                 if not ch.is_nsfw():raise ValueError('Posting channel must be age-restricted')
@@ -440,9 +472,7 @@ async def execute(i,a,p,v,nav=None):
                     if cid:await channel(cid)
                 cfg.update(channel=channels[0],notify=channels[1],log_channel=channels[2])
             elif a=='appearance':
-                color=v[1].lstrip('#');
-                if not re.fullmatch('[0-9a-fA-F]{6}',color) or not 1<=len(v[0])<=100 or v[2] not in ('embed','text'):raise ValueError('Invalid appearance')
-                cfg.update(title=v[0],color=color,mode=v[2])
+                draft=presentation.parse(v,cfg);presentation.render({**cfg,**draft,'question':'W'*500});cfg.update(draft)
             elif a=='mentions':
                 users=ids(v[0]);roles=ids(v[1]);
                 if not set(users)<=PEOPLE or any(x==GUILD or not i.guild.get_role(x) for x in roles):raise ValueError('Only participant users and existing non-everyone roles allowed')
@@ -453,9 +483,16 @@ async def execute(i,a,p,v,nav=None):
                 if v[0]==f'r:{GUILD}':raise ValueError('Cannot grant @everyone')
                 perms=[] if v[1]=='none' else [x.strip() for x in v[1].split(',')]
                 if not set(perms)<=set(core.PERMISSIONS)|{'all'}:raise ValueError('Unknown permission')
-                s['grants'][v[0]]=perms
+                previous=s['grants'].get(v[0],[]);s['grants'][v[0]]=perms;change=set(previous)!=set(perms);detail=f"Target {v[0]} · {', '.join(previous) or 'None'} → {', '.join(perms) or 'None'}"
             elif a=='test':
-                ch=await channel(cfg['channel']);await ch.send(embed=discord.Embed(title='Test only',description='Question posting is configured.',color=int(cfg['color'],16)),allowed_mentions=no_mentions);out='Test sent without consuming a question or pinging anyone.'
+                if v and not allowed(i,'appearance'):raise ValueError('Appearance permission required for draft tests')
+                ch=await channel(cfg['channel'])
+                if not ch.is_nsfw():raise ValueError('Set the private posting channel as age-restricted (18+) before posting.')
+                draft=presentation.parse(v,cfg) if v else presentation.settings(cfg)
+                p={**make_payload({'id':0,'question':presentation.SAMPLE,'category':'favorites','adult':False},ch,False),**draft}
+                m=await send_payload(ch,p,preview=True)
+                detail=f"{'Unsaved draft' if v else 'Saved settings'} · {p['mode'].title()} · Channel <#{ch.id}> · Message {m.id}"
+                out=f'Test sent: {m.jump_url}\nFull question layout and buttons. No pings, no question consumed, no schedule changes. Test buttons are inactive.'
             elif a=='logs':
                 change=False;file=attachment('activity.json',json.dumps(s['logs'],indent=2));out='Management activity only.'
             elif a=='privacy':
@@ -494,13 +531,20 @@ async def execute(i,a,p,v,nav=None):
             elif a=='forget':
                 if v[0]!='DELETE':raise ValueError('Type DELETE')
                 core.revoke(s,i.user.id);await persist();change=False;out='Your saved reply links, collections, skip actions, votes and consent removed.'
-            if change:await record(i.user.id,a)
-            if nav:await mobile.result(i,out,nav,file)
+            if change:
+                event=presentation.describe(a,before_cfg,cfg,before_sc,sc,detail or (out if a=='resolve' else ''))
+                if event:await record(i.user.id,a,event)
+                else:await persist()
+            if nav and a=='test' and v:await mobile.appearance(i,{**cfg,**draft},notice=out,deferred=True)
+            elif nav:await mobile.result(i,out,nav,file)
             else:await say(i,out,file=file)
         except Exception as e:
             mobile.log_failure('Action '+a,e)
             error=str(e)[:500] if isinstance(e,(ValueError,KeyError)) else 'Action failed. Check bot permissions and logs. Pending sends are not retried blindly.'
-            if nav:await mobile.result(i,'⚠ '+error,nav)
+            if nav and a in ('test','appearance') and v and len(v)==7 and allowed(i,'appearance'):
+                raw={**cfg,'title':v[0],'color':v[1],'mode':v[2],'question_template':v[3],'footer':v[4],'text_title_bold':v[5]=='yes','text_spacing':v[6]}
+                await mobile.appearance(i,raw,notice='⚠ '+error,deferred=True)
+            elif nav:await mobile.result(i,'⚠ '+error,nav)
             else:await say(i,error)
 
 import sys

@@ -53,6 +53,7 @@ test_year (test_core.Tests.test_year) ... ok
 test_all_action_routes (test_mobile.MobileTests.test_all_action_routes) ... ok
 test_all_sections_fit (test_mobile.MobileTests.test_all_sections_fit) ... ok
 test_appearance_buttons_keep_draft (test_mobile.MobileTests.test_appearance_buttons_keep_draft) ... ok
+test_appearance_test_draft_and_restore_defaults (test_mobile.MobileTests.test_appearance_test_draft_and_restore_defaults) ... ok
 test_balance_buttons_adjust_one_weight (test_mobile.MobileTests.test_balance_buttons_adjust_one_weight) ... ok
 test_balance_draft_and_default (test_mobile.MobileTests.test_balance_draft_and_default) ... ok
 test_button_only_sections_all_actions_reachable (test_mobile.MobileTests.test_button_only_sections_all_actions_reachable) ... ok
@@ -106,6 +107,7 @@ test_slash_retires_old_panel_and_displays_new (test_mobile.MobileTests.test_slas
 test_split_home_owner_also_personal (test_mobile.MobileTests.test_split_home_owner_also_personal) ... ok
 test_staff_has_only_granted_groups_and_actions (test_mobile.MobileTests.test_staff_has_only_granted_groups_and_actions) ... ok
 test_switch_owner_and_personal_replaces_one_panel (test_mobile.MobileTests.test_switch_owner_and_personal_replaces_one_panel) ... ok
+test_test_post_executes_immediately_without_confirmation (test_mobile.MobileTests.test_test_post_executes_immediately_without_confirmation) ... ok
 test_bookmark_reply_permissions (test_v16.V16.test_bookmark_reply_permissions) ... ok
 test_collection_isolation (test_v16.V16.test_collection_isolation) ... ok
 test_default_weights (test_v16.V16.test_default_weights) ... ok
@@ -118,8 +120,20 @@ test_postpone_manual (test_v16.V16.test_postpone_manual) ... ok
 test_postpone_timed (test_v16.V16.test_postpone_timed) ... ok
 test_revisit_and_progress (test_v16.V16.test_revisit_and_progress) ... ok
 test_weighted_balance (test_v16.V16.test_weighted_balance) ... ok
+test_audit_legacy_and_current (test_v23.FormatTests.test_audit_legacy_and_current) ... ok
+test_bad_template_or_color (test_v23.FormatTests.test_bad_template_or_color) ... ok
+test_embed_reconcile_template_footer (test_v23.FormatTests.test_embed_reconcile_template_footer) ... ok
+test_legacy_pending_matches (test_v23.FormatTests.test_legacy_pending_matches) ... ok
+test_legacy_settings_migrate (test_v23.FormatTests.test_legacy_settings_migrate) ... ok
+test_noop_and_channel_mentions (test_v23.FormatTests.test_noop_and_channel_mentions) ... ok
+test_preview_excluded_from_reconciliation (test_v23.FormatTests.test_preview_excluded_from_reconciliation) ... ok
+test_text_limits_and_hidden_title (test_v23.FormatTests.test_text_limits_and_hidden_title) ... ok
+test_embed_draft_preview_full_layout_no_mutation (test_v23.SendTests.test_embed_draft_preview_full_layout_no_mutation) ... ok
+test_plain_test_and_real_share_renderer (test_v23.SendTests.test_plain_test_and_real_share_renderer) ... ok
+test_saved_plain_layout_and_audit (test_v23.SendTests.test_saved_plain_layout_and_audit) ... ok
+test_test_declines_without_channel_age_restriction (test_v23.SendTests.test_test_declines_without_channel_age_restriction) ... ok
 
 ----------------------------------------------------------------------
-Ran 120 tests in 0.823s
+Ran 134 tests in 0.930s
 
 OK

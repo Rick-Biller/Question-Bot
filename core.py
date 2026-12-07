@@ -5,6 +5,7 @@ from datetime import datetime, timedelta, date, time, timezone
 from zoneinfo import ZoneInfo
 from collections import Counter
 from copy import deepcopy
+import presentation
 CATEGORIES=('favorites','habits','experience','emotion','trust','romance','intimacy','future')
 PERMISSIONS=('dashboard','questions','add','edit','delete','recycle','post','schedule','appearance','mentions','channels','logs','import','export','permissions','skip_settings','skip_logs','balance')
 SKIP_MODES=('one','both','vote')
@@ -14,7 +15,7 @@ SEED=Path(__file__).with_name('questions.json')
 def normalized(s):
     return ' '.join(re.findall(r'\w+',unicodedata.normalize('NFKC',s).casefold().replace('’',"'").replace("'",'')))
 def fresh():
-    return {'questions':{str(q['id']):dict(q,used=False,enabled=True,deleted=False) for q in json.loads(SEED.read_text())},'posts':{},'replies':{},'declines':{},'skip_events':[],'skip_share':{},'collections':{},'collection_share':{},'postponed':{},'consent':{},'share':{},'grants':{},'logs':[], 'settings':{'skip_mode':'one','weights':dict(DEFAULT_WEIGHTS),'days':30,'per_day':1,'time':'00:01','zone':'America/New_York','channel':0,'notify':0,'log_channel':0,'title':'💙 Question of the Day','color':'3478F6','mode':'embed','users':[],'roles':[]},'schedule':{'status':'stopped','remaining':0,'due':None,'sent':0,'counts':{},'last':None},'pending':None,'notice':None}
+    return {'questions':{str(q['id']):dict(q,used=False,enabled=True,deleted=False) for q in json.loads(SEED.read_text())},'posts':{},'replies':{},'declines':{},'skip_events':[],'skip_share':{},'collections':{},'collection_share':{},'postponed':{},'consent':{},'share':{},'grants':{},'logs':[], 'settings':{**presentation.DEFAULTS,'skip_mode':'one','weights':dict(DEFAULT_WEIGHTS),'days':30,'per_day':1,'time':'00:01','zone':'America/New_York','channel':0,'notify':0,'log_channel':0,'title':'💙 Question of the Day','color':'3478F6','mode':'embed','users':[],'roles':[]},'schedule':{'status':'stopped','remaining':0,'due':None,'sent':0,'counts':{},'last':None},'pending':None,'notice':None}
 
 class Store:
     """Single worker; SQLite on durable volume or PostgreSQL with a session advisory lock."""
@@ -46,6 +47,8 @@ def migrate(s):
         if key not in s:s[key]=default;changed=True
     if 'skip_mode' not in s['settings']:s['settings']['skip_mode']='one';changed=True
     if 'weights' not in s['settings']:s['settings']['weights']=dict(DEFAULT_WEIGHTS);changed=True
+    for key,value in presentation.DEFAULTS.items():
+        if key not in s['settings']:s['settings'][key]=value;changed=True
     if not s.get('pending'):
         for revision in (11,12,13):
             if s.get('seed_revision',0)>=revision:continue
@@ -141,8 +144,10 @@ def clear_decline(s,post,user):
     if not rows:s['declines'].pop(p,None)
     return existed
 
-def log(s,actor,action):
-    s['logs'].append({'at':datetime.now(timezone.utc).isoformat(),'actor':str(actor),'action':action})
+def log(s,actor,action,details=None):
+    event={'at':datetime.now(timezone.utc).isoformat(),'actor':str(actor),'action':action}
+    if details:event.update(details)
+    s['logs'].append(event)
     s['logs']=s['logs'][-1000:]
 def available(s,adult=True,now=None):
     now=now or datetime.now(timezone.utc)
