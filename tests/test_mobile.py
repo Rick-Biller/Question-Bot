@@ -55,7 +55,7 @@ class MobileTests(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(any(getattr(x,'label',None)=='Home' for x in self.i.screen['view'].children))
     async def test_owner_home_and_participant_restrictions(self):
         self.assertEqual(len(mobile.home_view(self.i).children),5)
-        self.assertEqual(len(mobile.home_view(self.i,'owner').children),8)
+        self.assertEqual(len(mobile.home_view(self.i,'owner').children),9)
         v=mobile.home_view(Interaction(10));labels=[getattr(x,'label',None) for x in v.children];self.assertIn('My Saved Items',labels);self.assertNotIn('Settings',labels)
     async def test_all_action_routes(self):
         for name,opts in self.b.ACTIONS.items():

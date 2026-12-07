@@ -1,4 +1,20 @@
-# v3.3 — Automatic answer repair (current)
+# v3.5 — Owner data administration and message status (current)
+
+- Removed registered /privacy command; normal personal menu now directs requests to the configured owner. Owner-only Data Administration supports participant selection, profile display and confirmed direct requests to enable shared/personal tracking or stop and clear records. Existing permissions and opt-outs remain; no automatic expansion of another participant's agreement. No new database schema or Railway variables.
+- Added live Available/Edited status in both answer detail views. Deleted messages remain removed from both; no deleted-text archive. Existing question grouping, display names, IDs, timestamps and collection permissions retained.
+- 269 local tests (259 retained/updated + 10 new; 4 obsolete slash-command tests retired). Syntax check passed. Questions unchanged. Actual Discord, real discord.py runtime, PostgreSQL and Railway still unverified. Deployment privacy notice and direct request handling remain operator responsibilities.
+
+---
+
+# v3.4 — Clean menu and reply presentation (historical)
+
+- Removed the Data Controls and Set Up Answers navigation from personal menus. Registered separate `/privacy` action choices for information, explicit participant authorization and confirmed deletion. Existing consent safeguards retained. The former screen cannot be opened through normal navigation. No forced opt-in or permanent owner-only deleted-reply archive.
+- Author display name and Discord ID, chronological timestamp, multiline previews, and direct-reply markers on personal and owner reply views; original message links remain available as buttons. User-provided names are escaped. Current limits: approximately 330 characters per message, three messages per page, link-only for adult/intimacy questions.
+- 263 local tests passed (254 prior including updated UI/command expectations, plus 9 new regressions); syntax compilation passed. Question seed unchanged. No new variables or schema. No live Discord, PostgreSQL or Railway testing. Deployment-specific privacy notice/contact still needs operator setup.
+
+---
+
+# v3.3 — Automatic answer repair (historical)
 
 - Fixed client configuration to request Message Content Intent. The previous client requested guild message events but not content. Added privileged intent startup error and safe operational logs for startup and committed answer references.
 - Added one-time owner-participant defaults explicitly requested by the owner, persistent opt-out marker, scope repair and consolidated participant setup. No automatic permission expansion for the other participant. Four separate controls replaced with a single Data Controls screen retaining a deletion path. Removed old Enable Automatic Answers label; non-authorized users still have one-time setup.

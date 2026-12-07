@@ -14,15 +14,15 @@ ENTRY_LOCKS={}
 
 PAGE_SIZE=4
 CATS={'favorites':'Favorites & basics','habits':'Personality & habits','experience':'Experiences','emotion':'Emotional needs','trust':'Trust & communication','romance':'Romance & attraction','intimacy':'Intimacy','future':'Future & compatibility'}
-GROUPS={'Schedule':'Schedule','Questions':'Questions','Our Answers':'My Questions','Collections':'My Saved Items','Skip History':'Skip History','Settings':'Settings','Owner Collections':'Participant Collections','Owner Answers':'Questions & Answers'}
+GROUPS={'Schedule':'Schedule','Questions':'Questions','Our Answers':'My Questions','Collections':'My Saved Items','Skip History':'Skip History','Settings':'Settings','Owner Collections':'Participant Collections','Owner Answers':'Questions & Answers','Data Administration':'Data Administration'}
 SECTION_GROUPS={
  'Questions':{'Browse & edit':('browse','edit','preview'),'Add & organize':('add','toggle'),'Reset questions':('recycle',),'Post questions':('random','specific'),'Import & export':('qimport','qexport')},
  'Settings':{'Question settings':('balance','skip_mode'),'Appearance & testing':('appearance','test'),'Channels & mentions':('channels','mentions','test_mentions'),'Staff & logs':('grant','logs')},
- 'Our Answers':{'Question history':('revisit','history','answers','clear_decline'),'Progress & exports':('progress','aexport'),'Answer settings':('privacy','skip_share','forget')},
+ 'Our Answers':{'Question history':('revisit','history','answers','clear_decline'),'Progress & exports':('progress','aexport')},
 }
 
-BUTTON_ICONS={'Questions & Answers':'💬','My Questions':'💬','My Saved Items':'🔖','My Progress':'📊','All Questions':'📚','Answered':'✅','Unanswered':'❔','Uncomfortable':'🚩','Postponed':'🕒','Skipped / Replaced':'🔄','Export Answers':'📤','Saved Items':'🔖','My Favorites':'⭐','Save a Question':'➕','Data Controls':'⚙️','Answer Settings':'⚙️','Reply Tracking':'💬','My Answers':'💬','View Answers':'💬','Skip History Sharing':'📋','Owner Collection Access':'🔐','Delete My Saved Data':'🗑️','Schedule':'📅','Questions':'❓','Settings':'⚙️','Skip History':'📋','Participant Collections':'👥','Home':'🏠','Back':'↩️','Close':'✖️','Reset Questions':'🔄','Reset All Posted':'🗑️','Choose Questions':'📋','Search':'🔍','Favorite':'⭐','Remember':'🔖','Save':'🔖','Save Reply':'💬','Remove Save':'🔖','Remove Favorite':'⭐','Save Reply Link':'🔖','Saved Items':'🔖','This question':'💬','Browse & edit':'🔎','Add & organize':'🗂️','Post questions':'📨','Import & export':'📁','Question settings':'⚙️','Appearance & testing':'🎨','Channels & mentions':'🔔','Staff & logs':'🛡️','Start / restart':'▶️','Extend':'➕','Pause':'⏸️','Resume':'▶️','Stop':'⏹️','Test post':'🧪','Appearance':'🎨','Mentions':'🔔','Channels':'#️⃣','Reset Question':'🔄','Next':'➡️','Previous':'⬅️'}
-TITLE_ICONS={'Questions & Answers':'💬','My Questions':'💬','My Saved Items':'🔖','Data Controls':'⚙️','Answer Settings':'⚙️','My Progress':'📊','Schedule':'📅','Questions':'❓','Settings':'⚙️','Skip History':'📋','Participant Collections':'👥'}
+BUTTON_ICONS={'Data Administration':'🔐','Questions & Answers':'💬','My Questions':'💬','My Saved Items':'🔖','My Progress':'📊','All Questions':'📚','Answered':'✅','Unanswered':'❔','Uncomfortable':'🚩','Postponed':'🕒','Skipped / Replaced':'🔄','Export Answers':'📤','Saved Items':'🔖','My Favorites':'⭐','Save a Question':'➕','Answer Settings':'⚙️','Reply Tracking':'💬','My Answers':'💬','View Answers':'💬','Skip History Sharing':'📋','Owner Collection Access':'🔐','Delete My Saved Data':'🗑️','Schedule':'📅','Questions':'❓','Settings':'⚙️','Skip History':'📋','Participant Collections':'👥','Home':'🏠','Back':'↩️','Close':'✖️','Reset Questions':'🔄','Reset All Posted':'🗑️','Choose Questions':'📋','Search':'🔍','Favorite':'⭐','Remember':'🔖','Save':'🔖','Save Reply':'💬','Remove Save':'🔖','Remove Favorite':'⭐','Save Reply Link':'🔖','Saved Items':'🔖','This question':'💬','Browse & edit':'🔎','Add & organize':'🗂️','Post questions':'📨','Import & export':'📁','Question settings':'⚙️','Appearance & testing':'🎨','Channels & mentions':'🔔','Staff & logs':'🛡️','Start / restart':'▶️','Extend':'➕','Pause':'⏸️','Resume':'▶️','Stop':'⏹️','Test post':'🧪','Appearance':'🎨','Mentions':'🔔','Channels':'#️⃣','Reset Question':'🔄','Next':'➡️','Previous':'⬅️'}
+TITLE_ICONS={'Data Administration':'🔐','Questions & Answers':'💬','My Questions':'💬','My Saved Items':'🔖','Answer Settings':'⚙️','My Progress':'📊','Schedule':'📅','Questions':'❓','Settings':'⚙️','Skip History':'📋','Participant Collections':'👥'}
 def heading(title):return (TITLE_ICONS.get(title,'')+' '+title).strip()
 
 def button_color(label):
@@ -44,7 +44,7 @@ async def member_label(i,uid):
     return trim(name,80-len(suffix))+suffix
 
 PERSONAL_GROUPS=('Our Answers','Collections')
-OWNER_GROUPS=('Schedule','Questions','Skip History','Settings','Owner Collections','Owner Answers')
+OWNER_GROUPS=('Schedule','Questions','Skip History','Settings','Owner Collections','Owner Answers','Data Administration')
 
 def bind(bot):
     global B
@@ -59,10 +59,15 @@ def action_allowed(i,a,p=None):
     return (p is None or p==expected) and B.can(i,expected)
 def permitted(i,a):return action_allowed(i,a)
 def trim(text,n=100):return str(text)[:n]
+def display_author(name):
+    # Prevent custom display names from breaking the message header or creating mentions.
+    return ''.join('\\'+c if c in r'\*_~`|[]' else c for c in name.replace('@','@\u200b').replace('\n',' ').replace('\r',' '))
+def message_time(r):return f'<t:{((int(r["message"]) >> 22)+1420070400000)//1000}:f>'
 def cut_page(rows,index,size=PAGE_SIZE):
     pages=max(1,math.ceil(len(rows)/size));index=max(0,min(index,pages-1));return rows[index*size:(index+1)*size],index,pages
 
 def group_allowed(i,name):
+    if name=='Data Administration':return i.guild_id==B.GUILD and i.user.id==B.OWNER
     if name=='Owner Answers' and not owner_review_allowed(i):return False
     return any(permitted(i,a) for _,a,_ in B.ACTIONS[name])
 def owner_access(i):return i.guild_id==B.GUILD and (B.can(i,'dashboard') or any(group_allowed(i,k) for k in OWNER_GROUPS))
@@ -240,6 +245,40 @@ def personal_buttons(i,v,row=0,back=None):
             else:await personal_area(j,area,back)
         v.button(label,cb,row+n//2)
 
+async def data_admin(i,uid=None,notice=''):
+    if not group_allowed(i,'Data Administration'):return await panel_error(i,'Owner only.')
+    v=Panel(i,'owner')
+    await ack_history(i)
+    if uid is None:
+        for n,user in enumerate(sorted(B.PEOPLE)):
+            async def pick(j,user=user):await data_admin(j,user)
+            v.button(await member_label(i,user),pick,n,discord.ButtonStyle.primary)
+        v.nav(lambda j:home(j,'owner'))
+        return await display(i,'**🔐 Data Administration**\nSelect a participant. Participants contact the owner directly for data requests. Record their actual agreement or request here; do not enable sharing without it.',v)
+    uid=int(uid)
+    if uid not in B.PEOPLE:return await panel_error(i,'Unknown participant.')
+    key=str(uid);profile=B.s.get('answer_profile',{}).get(key,'Not configured')
+    for n,(label,mode) in enumerate((('Enable & Share','shared'),('Enable Personal','private'),('Stop & Clear Records','clear'))):
+        async def pick(j,mode=mode):await data_admin_confirm(j,uid,mode)
+        v.button(label,pick,n,discord.ButtonStyle.danger if mode=='clear' else discord.ButtonStyle.success)
+    v.nav(lambda j:data_admin(j))
+    await display(i,f'**🔐 Data Administration**\n{display_author(await member_label(i,uid))}\nProfile: {profile}\nAutomatic answers: {"On" if B.s.get("channel_tracking",{}).get(key) else "Off"}\nOwner answers: {"Shared" if B.s.get("share",{}).get(key) else "Private"}\nCollections: {"Shared" if B.s.get("collection_share",{}).get(key) else "Private"}\nSkip history: {"Shared" if B.s.get("skip_share",{}).get(key) else "Private"}'+('\n'+notice if notice else ''),v)
+
+async def data_admin_confirm(i,uid,mode):
+    if not group_allowed(i,'Data Administration') or uid not in B.PEOPLE:return await panel_error(i,'Owner only.')
+    v=Panel(i,'owner')
+    async def apply(j):
+        if not group_allowed(j,'Data Administration'):return await panel_error(j,'Owner only.')
+        if not j.response.is_done():await j.response.defer(thinking=False)
+        result=await B.administer_data(j,uid,mode,confirmed=True)
+        await data_admin(j,uid,result)
+    async def cancel(j):await data_admin(j,uid)
+    v.button('Confirm participant request',apply,0,discord.ButtonStyle.danger if mode=='clear' else discord.ButtonStyle.success)
+    v.button('Cancel',cancel,0)
+    v.nav(cancel)
+    detail={'shared':'Enable automatic answers and share answers, collections and named skip history with the owner.','private':'Enable automatic answers for personal review only.','clear':'Stop tracking and remove stored answer references, collections, votes and named skip history. Original Discord messages remain.'}[mode]
+    await display(i,'**Confirm participant request**\n'+display_author(await member_label(i,uid))+'\n'+detail+'\nConfirm only after receiving this participant’s informed agreement or direct request.',v)
+
 async def personal_area(i,area,back=None):
     if not B.participant(i):return await panel_error(i,'Permission denied.')
     v=Panel(i,'personal')
@@ -260,12 +299,8 @@ async def personal_area(i,area,back=None):
         for n,(label,flt) in enumerate((('All Questions','all'),('Answered','answered'),('Unanswered','unanswered'),('Uncomfortable','uncomfortable'),('Postponed','postponed'),('Skipped / Replaced','replaced'))):
             listing(label,'Our Answers','posts',flt,n//2,'revisit')
         command('Export Answers','Our Answers','aexport',3)
-        async def tracking(j):await personal_area(j,'privacy')
-        v.button('Data Controls',tracking,3)
         if not B.s.get('channel_tracking',{}).get(str(i.user.id)) or not B.s.get('answer_recovery',{}).get(str(i.user.id)):
-            desc+='\nOne-time setup is needed for your account. Choose your sharing preference before recording answers.'
-            async def enable(j):await automatic_answers_setup(j)
-            v.button('Set Up Answers',enable,3,discord.ButtonStyle.success)
+            desc+='\nAutomatic answers are not active. Contact the bot owner directly to arrange setup.'
     elif area=='saved':
         title='My Saved Items';desc='Your own saved questions, reply links and favorites.'
         listing('Saved Items','Collections','collection','remember',0,'collection')
@@ -275,16 +310,8 @@ async def personal_area(i,area,back=None):
     elif area=='progress':
         title='My Progress';desc='View your question history and progress.'
         command('View Progress','Our Answers','progress',0)
-    elif area=='privacy':
-        title='Data Controls';uid=str(i.user.id)
-        status='Automatic answers on' if B.s.get('channel_tracking',{}).get(uid) else 'Answers not tracked'
-        desc=status+' · Manage your own data. Shared mode permits the owner participant to review your answers, saved items and named skip history. Private mode keeps them personal. Only message references are stored; deleted messages are not archived.'
-        async def choose(j):await automatic_answers_setup(j)
-        async def clear(j):await confirm(j,'Our Answers','forget',['DELETE'],'Stop tracking and clear your stored answer references, collections and skip data? Your Discord messages will not be deleted.',lambda k:personal_area(k,'privacy'))
-        v.button('Change Sharing',choose,0)
-        v.button('Stop & Clear Records',clear,0,discord.ButtonStyle.danger)
     else:return await home(i,'personal')
-    v.nav((lambda j:personal_area(j,'questions')) if area=='privacy' else root)
+    v.nav(root)
     await display(i,f'**{heading(title)}**\n{desc}',v)
 
 def home_view(i,scope='personal'):
@@ -296,13 +323,14 @@ def home_view(i,scope='personal'):
             if group_allowed(i,k):
                 async def cb(j,k=k):
                     if k=='Owner Answers':await owner_answer_history(j)
+                    elif k=='Data Administration':await data_admin(j)
                     else:await section(j,k)
                 v.button(GROUPS[k],cb,row=len(v.children)//2,style=discord.ButtonStyle.primary)
     v.nav(row=4);return v
 
 def home_text(i,scope):
     if scope=='owner':return '**🩷Owner / Staff Menu💙**\n'+B.dashboard(i)
-    return '**🩷My Menu💙**\nChoose a section below. Your personal history shows only your messages; owner review follows your sharing choice.'
+    return '**🩷My Menu💙**\nChoose a section below. Your personal history shows only your messages; owner review follows your agreement. For data access, changes or deletion, contact the bot owner directly: <@'+str(B.OWNER)+'>.'
 
 async def deny_entry(i):
     # Never replace an unrelated active panel or create a second durable menu.
@@ -339,6 +367,7 @@ async def home(i,scope=None):
 async def section(i,name,page=0):
     scope=group_scope(name)
     if not group_allowed(i,name):return await home(i,scope)
+    if name=='Data Administration':return await data_admin(i)
     if name in PERSONAL_GROUPS:return await personal_area(i,'saved' if name=='Collections' else 'questions')
     v=Panel(i,scope)
     labels={'start':'Start / restart','extend':'Extend','pause':'Pause','resume':'Resume','stop':'Stop','timing':'Posting settings','resolve':'Recover failed post','browse':'Browse / search','add':'Add questions','edit':'Edit questions','toggle':'Delete / enable','recycle':'Reset Questions','random':'Post random','specific':'Post specific','preview':'Preview','qexport':'Export questions','qimport':'Import questions','skip_history':'Search skip logs','balance':'Question balance','skip_mode':'Skip mode','channels':'Channels','appearance':'Appearance','mentions':'Mentions','grant':'Staff permissions','test':'Test post','test_mentions':'Test mentions','logs':'Activity logs','bookmark':'Save question / reply','collection':'My saved items','unbookmark':'Remove saved item','collection_share':'Owner sharing','owner_collection':'View collections','revisit':'My questions','progress':'My progress','privacy':'Reply privacy','skip_share':'Skip identity sharing','history':'Question history','answers':'View answers','aexport':'Export reply links','clear_decline':'Clear uncomfortable','forget':'Delete my saved data'}
@@ -377,7 +406,7 @@ async def result(i,text,nav,file=None,action=None):
         if isinstance(nav,tuple):await browse(j,*nav)
         elif name in PERSONAL_GROUPS:
             if action=='progress':return await home(j,'personal')
-            area='privacy' if action in ('privacy','skip_share','collection_share','forget') else 'progress' if action=='progress' else 'saved' if name=='Collections' else 'questions'
+            area='progress' if action=='progress' else 'saved' if name=='Collections' else 'questions'
             await personal_area(j,area)
         elif action=='recycle':await reset_menu(j)
         else:await section(j,name)
@@ -422,12 +451,12 @@ async def prompt(i,name,a,defaults=None):
     await i.response.send_modal(Entry(i,a.replace('_',' ').title(),[(l,d,'line' in l or 'JSON' in l or 'text' in l,False) for (l,_),d in zip(fields,defaults)],cb))
 
 async def confirm(i,name,a,values,label,back=None):
-    v=Panel(i)
+    v=Panel(i,group_scope(name))
     async def yes(j):await run(j,name,a,values)
     v.button('Confirm',yes,0,discord.ButtonStyle.danger if a in ('stop','toggle','forget','recycle') else getattr(discord.ButtonStyle,'success',discord.ButtonStyle.primary))
     async def cancel(j):
         if back is not None:await back(j)
-        elif name in PERSONAL_GROUPS:await personal_area(j,'privacy' if a in ('privacy','forget','skip_share','collection_share') else 'saved' if name=='Collections' else 'questions')
+        elif name in PERSONAL_GROUPS:await personal_area(j,'saved' if name=='Collections' else 'questions')
         else:await section(j,name)
     v.button('Cancel',cancel,0);v.nav(cancel);await display(i,label,v)
 
@@ -486,7 +515,7 @@ async def route(i,name,a):
         for label,value in [('Allow sharing','yes'),('Keep private','no')]:
             async def cb(j,value=value):await run(j,name,a,[value])
             v.button(label,cb,0)
-        v.nav(lambda j:personal_area(j,'privacy'));return await display(i,f"**Sharing**\nCurrently {'enabled' if B.s[key].get(u) else 'private'}. Choose your preference.",v)
+        v.nav(lambda j:personal_area(j,'questions'));return await display(i,f"**Sharing**\nCurrently {'enabled' if B.s[key].get(u) else 'private'}. Choose your preference.",v)
     if a=='privacy':return await automatic_answers_setup(i)
     if a=='aexport':return await confirm(i,name,a,[],'**Export reply links as CSV?**\nThis downloads a file. For normal browsing, use My questions.')
     if a=='forget':return await confirm(i,name,a,['DELETE'],'**Stop and clear records?**\nThis removes saved links, collections and skip choices.')
@@ -588,7 +617,7 @@ async def automatic_answers_setup(i):
             await run(j,'Our Answers','privacy',['yes',share,'profile'])
         v.button(label,choose,0,discord.ButtonStyle.success if share=='yes' else discord.ButtonStyle.primary)
     v.nav(lambda j:personal_area(j,'questions'))
-    await display(i,'**💬 One-time answer setup**\nNormal messages in the private question channel are grouped under each real question. This includes existing messages in the current question and future messages. Only message references are stored, with permitted live previews. Deleted messages are not archived. Continue & Share also allows the owner participant to review your saved items, favorites and named skip history. Keep Personal enables answers without owner sharing. Change or clear your records anytime in Data Controls.',v)
+    await display(i,'**💬 One-time answer setup**\nNormal messages in the private question channel are grouped under each real question. This includes existing messages in the current question and future messages. Only message references are stored, with permitted live previews. Deleted messages are not archived. Continue & Share also allows the owner participant to review your saved items, favorites and named skip history. Keep Personal enables answers without owner sharing. Contact the bot owner directly to change or clear your records.',v)
 
 async def recover_history(i,pid=None,owner=False):
     adapter=getattr(B,'recover_answers',None)
@@ -614,20 +643,21 @@ async def owner_answer_detail(i,pid,query='',filter='all',index=0,reply_page=0):
     recovery=await recover_history(i,pid,True)
     replies=review_replies(i,post);chunk,reply_page,pages=cut_page(replies,reply_page,3);v=Panel(i,'owner')
     v.add_item(discord.ui.Button(label='Open original question',url=B.link(post),row=0))
-    lines=[];last=None
+    lines=[];names={}
     for n,r in enumerate(chunk):
         preview=await answer_preview(i,r,True)
         if preview is None:continue
-        uid=r['user'];member=i.guild.get_member(int(uid));name=getattr(member,'display_name',None) or uid
-        if uid!=last:lines.append('**'+trim(name,70)+'**');last=uid
-        num=reply_page*3+n+1;lines.append(f'{num}. {preview} · [Open answer]({B.link(r)})')
+        uid=r['user']
+        if uid not in names:names[uid]=await member_label(i,uid)
+        num=reply_page*3+n+1
+        lines.append(f'**{display_author(names[uid])}** · {message_time(r)}\n{preview}')
         v.add_item(discord.ui.Button(label=f'Open reply {num}',url=B.link(r),row=1+n//2))
     async def prev(j):await owner_answer_detail(j,pid,query,filter,index,reply_page-1)
     async def nxt(j):await owner_answer_detail(j,pid,query,filter,index,reply_page+1)
     async def refresh(j):await owner_answer_detail(j,pid,query,filter,index,reply_page)
     v.button('Previous',prev,3,disabled=reply_page==0);v.button('Next',nxt,3,disabled=reply_page+1>=pages);v.button('Refresh',refresh,3)
     v.nav(lambda j:owner_answer_history(j,query,filter,index))
-    body='\n'.join(lines) or 'No visible messages. Check the question channel, tracking status and each participant’s sharing preference.'
+    body='\n\n'.join(lines) or 'No visible messages. Check the question channel, tracking status and each participant’s sharing preference.'
     if recovery:body+='\n'+recovery
     total=len(review_replies(i,post))
     await display(i,f'**💬 Question #{post["qid"]}**\n{trim(post["question"],350)}\n\n**Answers** · {total} visible · Page {reply_page+1}/{pages}\n{body}\n\nLive previews only; use Open answer for full text or link-only sections. No text archive.',v)
@@ -640,12 +670,12 @@ async def personal_answer_detail(i,pid,back,index=0):
     recovery=await recover_history(i,pid)
     rows=core.personal_replies(B.s,i.user.id,pid);chunk,index,pages=cut_page(rows,index,3);v=Panel(i,'personal')
     v.add_item(discord.ui.Button(label='Open original question',url=B.link(post),row=0))
-    lines=[]
+    lines=[];name=await member_label(i,i.user.id)
     for n,r in enumerate(chunk):
         preview=await answer_preview(i,r)
         if preview is None:continue
         num=index*3+n+1
-        lines.append(f'**{num}.** {preview} · [Open message]({B.link(r)})')
+        lines.append(f'**{display_author(name)}** · {message_time(r)}\n{preview}')
         v.add_item(discord.ui.Button(label=f'Open message {num}',url=B.link(r),row=1+n//2))
     async def prev(j):await personal_answer_detail(j,pid,back,index-1)
     async def nxt(j):await personal_answer_detail(j,pid,back,index+1)
@@ -654,9 +684,7 @@ async def personal_answer_detail(i,pid,back,index=0):
     total=len(core.personal_replies(B.s,i.user.id,pid))
     body='\n\n'.join(lines) or 'No messages found in this question window. If you already sent messages, confirm the question is the current real post and check the bot’s channel/history permissions.'
     if not B.s.get('answer_recovery',{}).get(str(i.user.id)):
-        async def enable(j):await automatic_answers_setup(j)
-        v.button('Set Up Answers',enable,2,discord.ButtonStyle.success)
-        body+='\nYour account has not completed answer setup. Set Up Answers to recover the current question and track future messages.'
+        body+='\nAutomatic answers are not active. Contact the bot owner directly.'
     if recovery:body+='\n'+recovery
     await display(i,f'**💬 My Answers**\n{trim(post["question"],350)}\n\n{total} of your messages · Page {index+1}/{pages}\n{body}\n\nOnly your own messages are shown. Live previews are not stored.',v)
 
@@ -768,9 +796,7 @@ async def browse(i,name,kind,filter='all',query='',index=0,action='browse',targe
     v.nav(parent or (lambda j:personal_area(j,'saved' if name=='Collections' else 'questions')) if name in PERSONAL_GROUPS else parent or (lambda j:section(j,name)));body='\n'.join(f'**{n+1}.** {trim(r[1],250)}\n  {r[2]}' for n,r in enumerate(chunk)) or 'No matching questions.'
     hint='\nUse the matching numbered Save or Favorite button.' if shortcuts and rows else '\nTap Remove to remove a saved item.' if own_collection else ''
     if kind=='posts' and action=='revisit' and not B.s.get('answer_recovery',{}).get(str(i.user.id)):
-        async def enable(j):await automatic_answers_setup(j)
-        v.button('Set Up Answers',enable,3,discord.ButtonStyle.success)
-        hint+='\nYour account has not completed answer setup. Set Up Answers to recover the current question and track future messages.'
+        hint+='\nAutomatic answers are not active. Contact the bot owner directly.'
     if recovery:hint+='\n'+recovery
     if kind=='collection' and target:
         if not i.response.is_done():await i.response.defer(thinking=False)
@@ -913,7 +939,7 @@ async def personal_home(i,pid,public=False):
     v.nav(row=4)
     body='**🩷My Menu💙**\nUse the quick actions for this question or open a personal section.\n**Current question:** '+trim(r['question'],500)
     if not B.s['consent'].get(str(i.user.id)):
-        body+='\nAnswer setup is incomplete for your account. Open My Questions to choose your sharing preference once.'
+        body+='\nAutomatic answers are not active. Contact the bot owner directly.'
     if public:await open_panel(i,body,v)
     else:await display(i,body,v)
 

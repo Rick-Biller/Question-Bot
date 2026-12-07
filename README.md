@@ -1,4 +1,27 @@
-# v3.3 — Answer tracking repair and simplified setup (current)
+# v3.5 — Owner-managed data requests and answer status (current)
+
+Deploy using the existing Railway variables and database (back up first). Keep Message Content Intent enabled. The guild command sync now registers only `/menu` and `/owner`, removing the old guild `/privacy` command. Startup reports `Bot v3.5 ready`.
+
+- `/menu` contains the existing three personal sections and a short contact notice. No data management screen or privacy slash command. Participants contact the configured bot owner directly for access, permission changes or deletion requests.
+- `/owner` → **Data Administration** → select participant by display name and ID. Only OWNER_ID in the configured server may enter or execute this screen; even full-access staff cannot. Choose Enable & Share, Enable Personal, or Stop & Clear Records, then confirm the participant's actual agreement or request. Enable & Share turns on automatic answer tracking, owner answer review, collection access and named skip sharing together. No further per-question or per-message setup. Previously authorized participants remain enabled; no silent sharing or override of a previous stop request. Clear removes their indexed answer links, saved collections, named skip actions and votes and stops tracking. Original Discord messages remain. Process requests directly and maintain a published deployment-specific privacy notice/contact (see PRIVACY.md).
+- Both personal and owner answer detail screens now show Status: Available or Status: Edited alongside author, timestamp, and live message previews. The latest version of edited messages is displayed. Deleted messages are removed from both views on deletion events or a NotFound fetch; no deleted text archive. If a fetch fails due to permissions or a temporary error, no text is displayed and the record is not treated as deleted. Adult/intimacy answers remain link-only.
+- 269 local tests pass (259 retained or updated previous cases plus 10 new cases replacing the four retired `/privacy` command tests). Simulated Discord and SQLite only. No live Discord, real discord.py runtime, PostgreSQL or Railway verification. No new variables or question changes.
+
+---
+
+# v3.4 — Clean personal menus and conversation review (historical)
+
+Upgrade using the same database and Railway variables. Keep Message Content Intent enabled. The bot registers `/menu`, `/owner`, and a separate `/privacy` command. Startup identifies `Bot v3.4 ready`.
+
+- The Data Controls screen, its navigation button, and the Set Up Answers buttons are removed from ordinary personal screens. Existing authorized tracking continues automatically; no per-question or per-message activation is needed. No new automatic sharing of another participant's private records is performed.
+- For a participant who has not authorized tracking, use `/privacy` with **Enable & Share (question-channel messages, collections and skip history)** or **Enable Personal (your question-channel messages only)**. This is a one-time choice, not a menu step. Use `/privacy` with Information and privacy policy for the data notice, or Stop tracking and delete my saved records for a confirmed removal. The operator must supply the actual deployment privacy policy URL/contact and make that policy accessible to participants before use.
+- Personal and owner reply views show each author's server display name and Discord ID, original timestamp, line breaks and chronological order. Discord reply indicators distinguish direct replies from ordinary messages. Live text previews for eligible ordinary questions are bounded to approximately 330 characters per message; use the original-message buttons to read longer messages. Adult/intimacy questions remain link-only.
+- Deleted reply references are removed from both views. No owner-only permanent deleted-message archive; no change to consent, retention or reset rules. Existing data remains intact on upgrade.
+- 263 local tests pass (254 previous tests, with navigation expectations updated, plus 9 new tests); syntax compilation passed. No live Discord, PostgreSQL or Railway verification.
+
+---
+
+# v3.3 — Answer tracking repair and simplified setup (historical)
 
 ## Upgrade
 1. Back up your existing database; do not reset questions. In the Discord Developer Portal, open the application's Bot page and enable **Message Content Intent** under Privileged Gateway Intents. Save before deploying. Unlike v3.2, the client now requests this intent in its actual gateway configuration. If Discord rejects privileged intents, the bot logs a specific startup error rather than operating without text access.

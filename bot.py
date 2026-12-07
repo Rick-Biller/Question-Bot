@@ -160,7 +160,7 @@ class DeclineView(discord.ui.View):
             if s['settings']['log_channel'] and len(s['skip_events'])>before_events:
                 # General channel logs contain no question, identity, or intimate preference.
                 await notify('Question skip or vote activity recorded. Authorized participants can review permitted details in /owner → Skip History.',kind='log')
-            sharing='Your action is visible to authorized participants in Skip History.' if s['skip_share'].get(str(i.user.id)) else 'Named history is private. You can change sharing in Data Controls.'
+            sharing='Your action is visible to authorized participants in Skip History.' if s['skip_share'].get(str(i.user.id)) else 'Named history is private. Contact the bot owner directly to change sharing.'
             if original.get('skip_mode')=='vote':sharing+=' Both participants can see the vote count.'
         await mobile.finish_external(i,text+' You never have to answer. '+sharing+' The schedule is unchanged.',UndoDecline(i,i.message.id),entry)
 
@@ -320,7 +320,7 @@ class Client(discord.Client):
         view_refresh_queue.update(dict.fromkeys(reversed(s['posts'])))
         await self.tree.sync(guild=discord.Object(id=GUILD));ticker.start();button_refresh.start()
     async def on_ready(self):
-        logging.info('Bot v3.3 ready; guild=%s question_channel=%s message_content=%s active_question=%s tracking=%s/%s',GUILD,s['settings']['channel'],self.intents.message_content,s.get('question_boundaries',{}).get(str(s['settings']['channel'])) in s['posts'],sum(bool(s['consent'].get(str(u)) and s.get('channel_tracking',{}).get(str(u))) for u in PEOPLE),len(PEOPLE))
+        logging.info('Bot v3.5 ready; guild=%s question_channel=%s message_content=%s active_question=%s tracking=%s/%s',GUILD,s['settings']['channel'],self.intents.message_content,s.get('question_boundaries',{}).get(str(s['settings']['channel'])) in s['posts'],sum(bool(s['consent'].get(str(u)) and s.get('channel_tracking',{}).get(str(u))) for u in PEOPLE),len(PEOPLE))
     async def on_message(self,m):
         if not m.guild or m.guild.id!=GUILD or m.author.id not in PEOPLE or m.author.bot or getattr(m,'webhook_id',None):return
         if m.type not in (discord.MessageType.default,discord.MessageType.reply):return
@@ -409,6 +409,7 @@ ACTIONS={
  'Collections':[('Save question or answer','bookmark','participant'),('Browse my saved items','collection','participant'),('Remove saved item','unbookmark','participant'),('Allow owner to see my collection','collection_share','participant')],
  'Owner Collections':[('View participant collection','owner_collection','owner')],
  'Owner Answers':[('Browse posted questions','owner_answers','owner')],
+ 'Data Administration':[],
  'Our Answers':[('Revisit my questions','revisit','participant'),('My progress','progress','participant'),('Consent / sharing','privacy','participant'),('Share my skip identity','skip_share','participant'),('Browse question history','history','participant'),('View answers by post','answers','participant'),('Export reply links','aexport','participant'),('Clear my uncomfortable choice','clear_decline','participant'),('Remove my saved data','forget','participant')]
 }
 FIELDS={
@@ -460,6 +461,19 @@ async def owner_menu(i:discord.Interaction, question_file:discord.Attachment | N
                 s['questions']=temp['questions'];await record(i.user.id,'import question file',{'label':'Questions imported','changes':[],'detail':f'Added {n}; {duplicates} duplicate(s) skipped.'});return await mobile.finish_command(i,f'Imported {n}; skipped {duplicates} duplicates.',mobile.home_view(i,'owner'))
             except Exception:return await mobile.finish_command(i,'Invalid question file or import failed. No partial import is applied before validation.',mobile.home_view(i,'owner'))
     await mobile.open_home(i,'owner')
+
+async def administer_data(i,uid,mode,confirmed=False):
+    """Owner records a direct participant request; no automatic override of preferences."""
+    if i.guild_id!=GUILD or i.user.id!=OWNER or int(uid) not in PEOPLE or not confirmed:
+        raise ValueError('Owner access and confirmed participant request required.')
+    if mode not in ('shared','private','clear'):raise ValueError('Invalid data action.')
+    async with lock:
+        if i.guild_id!=GUILD or i.user.id!=OWNER or int(uid) not in PEOPLE:raise ValueError('Permission denied.')
+        if mode=='clear':
+            queue_vote_refreshes(uid);core.revoke(s,uid)
+        else:core.configure_answer_profile(s,uid,mode=='shared')
+        await persist()
+    return 'Participant request processed. Original Discord messages remain unchanged.'
 
 @client.tree.error
 async def command_error(i:discord.Interaction,error:app_commands.AppCommandError):
@@ -541,11 +555,14 @@ async def live_answer(i,r,owner_review=False):
         if str(m.author.id)!=r['user'] or m.author.bot or not authorized():return None
         p=s['posts'][r['post']]
         # Sensitive/adult question sections stay link-only. Do not copy attachments or message bodies into storage.
-        if p.get('adult') or p.get('category')=='intimacy' or not s.get('channel_tracking',{}).get(r['user']):return 'Open original message to read.'
-        text=m.content.strip()
-        if not text:return 'Text unavailable or attachment-only. Open original message. If ordinary text is missing, check Message Content Intent.'
+        if p.get('adult') or p.get('category')=='intimacy' or not s.get('channel_tracking',{}).get(r['user']):return 'Open original message to read. · Status: '+('Edited' if getattr(m,'edited_at',None) else 'Available')
+        text=m.content
+        if not text.strip():return 'Text unavailable or attachment-only. Open original message. If ordinary text is missing, check Message Content Intent. · Status: '+('Edited' if getattr(m,'edited_at',None) else 'Available')
         text=discord.utils.escape_markdown(discord.utils.escape_mentions(text))
-        return text[:330]+('… [Open full message]' if len(text)>330 else '')
+        ref=getattr(getattr(m,'reference',None),'message_id',None)
+        prefix=('↪ Reply to question\n' if str(ref)==r['post'] else '↪ Reply to a message\n') if ref else ''
+        room=330-len(prefix)
+        return prefix+text[:room]+('… (open full message)' if len(text)>room else '')+'\n'+('Status: Edited' if getattr(m,'edited_at',None) else 'Status: Available')
     except discord.NotFound:
         async with lock:
             if s['replies'].get(mid)==r:
