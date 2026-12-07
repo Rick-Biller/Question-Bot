@@ -345,7 +345,7 @@ def track_message(s,mid,user,channel,participants,reference=None):
     return bool(reference and add_reply(s,mid,reference,uid,ch))
 
 def remove_answer(s,mid):
-    mid=str(mid);archive.deleted(s,mid);removed=s['replies'].pop(mid,None) is not None
+    mid=str(mid);archived=archive.deleted(s,mid);removed=s['replies'].pop(mid,None) is not None or archived
     remove_bookmarks_for_message(s,mid)
     return removed
 

@@ -327,16 +327,18 @@ class Client(discord.Client):
         view_refresh_queue.update(dict.fromkeys(reversed(s['posts'])))
         await self.tree.sync(guild=discord.Object(id=GUILD));ticker.start();button_refresh.start();history_refresh.start()
     async def on_ready(self):
-        logging.info('Bot v3.9.2 ready; guild=%s question_channel=%s message_content=%s active_question=%s tracking=%s/%s',GUILD,s['settings']['channel'],self.intents.message_content,s.get('question_boundaries',{}).get(str(s['settings']['channel'])) in s['posts'],sum(bool(s['consent'].get(str(u)) and s.get('channel_tracking',{}).get(str(u))) for u in PEOPLE),len(PEOPLE))
+        logging.info('Bot v3.9.3 ready; guild=%s question_channel=%s message_content=%s active_question=%s tracking=%s/%s',GUILD,s['settings']['channel'],self.intents.message_content,s.get('question_boundaries',{}).get(str(s['settings']['channel'])) in s['posts'],sum(bool(s['consent'].get(str(u)) and s.get('channel_tracking',{}).get(str(u))) for u in PEOPLE),len(PEOPLE))
+        logging.info('Owner archive status: %s',core.archive.health(s))
     async def on_message(self,m):
         if not m.guild or m.guild.id!=GUILD or m.author.id not in PEOPLE or m.author.bot or getattr(m,'webhook_id',None):return
         if m.type not in (discord.MessageType.default,discord.MessageType.reply):return
         async with lock:
-            if core.track_message(s,m.id,m.author.id,m.channel.id,PEOPLE,getattr(getattr(m,'reference',None),'message_id',None)):
-                core.archive.capture(s,m.id,getattr(m,'content',''))
+            indexed=core.track_message(s,m.id,m.author.id,m.channel.id,PEOPLE,getattr(getattr(m,'reference',None),'message_id',None))
+            captured=core.archive.capture_new_event(s,m.id,m.author.id,m.channel.id,getattr(m,'content',''))
+            if indexed or captured:
                 await persist()
-                # Operational signal only; never log text, author or message ID.
-                logging.info('Answer reference indexed successfully')
+                if indexed:logging.info('Answer reference indexed successfully')
+                if captured:logging.info('Owner archive: initial version persisted')
     async def on_raw_message_edit(self,p):
         if p.guild_id!=GUILD or 'content' not in p.data:return
         async with lock:

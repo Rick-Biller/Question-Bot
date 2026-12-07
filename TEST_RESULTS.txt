@@ -1,5 +1,3 @@
-Get to Know Each Other v3.9.2 — Local test results
-
 test_add (test_core.Tests.test_add) ... ok
 test_balance_15 (test_core.Tests.test_balance_15) ... ok
 test_balance_180 (test_core.Tests.test_balance_180) ... ok
@@ -312,12 +310,18 @@ test_long_revision_preview_bounded (test_v392.AllCategories.test_long_revision_p
 test_no_key_no_archive_all_categories (test_v392.AllCategories.test_no_key_no_archive_all_categories) ... ok
 test_owner_four_states_and_personal_isolation (test_v392.AllCategories.test_owner_four_states_and_personal_isolation) ... ok
 test_revision_history_page_all_versions (test_v392.AllCategories.test_revision_history_page_all_versions) ... ok
+test_deleted_archive_mutation_without_live_reference (test_v393.ArchiveRecovery.test_deleted_archive_mutation_without_live_reference) ... ok
+test_key_mismatch_does_not_destroy_history (test_v393.ArchiveRecovery.test_key_mismatch_does_not_destroy_history) ... ok
+test_missing_key_diagnosed_not_silently_archived (test_v393.ArchiveRecovery.test_missing_key_diagnosed_not_silently_archived) ... ok
+test_owner_menu_missing_key_notice (test_v393.ArchiveRecovery.test_owner_menu_missing_key_notice) ... ok
+test_recovery_first_then_gateway_edit_delete_restart (test_v393.ArchiveRecovery.test_recovery_first_then_gateway_edit_delete_restart) ... ok
+test_unauthorized_duplicate_not_archived (test_v393.ArchiveRecovery.test_unauthorized_duplicate_not_archived) ... ok
 
 ----------------------------------------------------------------------
-Ran 312 tests in 2.252s
+Ran 318 tests in 2.255s
 
 OK
 
-Six new regression tests; 306 prior tests (two expectations updated).
+Six new regressions; 312 prior tests retained.
 Python compilation: PASS.
 Live Discord, PostgreSQL and Railway: NOT TESTED.

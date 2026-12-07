@@ -697,6 +697,10 @@ async def owner_answer_detail(i,pid,query='',filter='all',index=0,reply_page=0):
     v.nav(lambda j:owner_answer_history(j,query,filter,index))
     body='\n\n'.join(lines) or 'No visible messages. Check the question channel, tracking status and each participant’s sharing preference.'
     if recovery:body+='\n'+recovery
+    # Show a concise diagnosis instead of silently implying every live reply was archived.
+    if any(r['user']==str(i.user.id) and not core.archive.record(B.s,r['message'],i.user.id) for r in chunk) or not replies:
+        body+='\n\nArchive: '+core.archive.health(B.s)
+        if core.archive.cipher() is not None:body+=' Uncaptured earlier versions cannot be recovered.'
     total=len(review_replies(i,post))
     await display(i,f'**💬 Question #{core.post_number(B.s,post)}**\n{trim(post["question"],350)}\n\n**Answers** · {total} visible · Page {reply_page+1}/{pages}\n{body}\n\nOwner message history · Open History for full retained versions. Deleted messages have no live link.',v)
 

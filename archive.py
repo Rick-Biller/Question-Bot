@@ -3,7 +3,7 @@ Encrypted snapshots, bounded lifetime, and no retroactive collection.
 Question categories do not classify the content of an owner-authored message.
 Do not use this archive to collect legally sensitive information.
 """
-import os
+import os, logging
 from datetime import datetime, timezone, timedelta
 
 DAYS=30
@@ -13,13 +13,17 @@ MAX_CHARS=4000
 def clock():return datetime.now(timezone.utc)
 
 def cipher():
-    key=os.getenv('ANSWER_ARCHIVE_KEY','')
+    key=os.getenv('ANSWER_ARCHIVE_KEY','').strip()
     if not key:return None
     from cryptography.fernet import Fernet
     return Fernet(key.encode('ascii'))
 
+def owner_id():
+    try:return str(int(os.getenv('OWNER_ID','')))
+    except ValueError:return ''
+
 def eligible(s,r):
-    owner=os.getenv('OWNER_ID','')
+    owner=owner_id()
     p=s.get('posts',{}).get(r['post'])
     return bool(owner and r['user']==owner and s.get('consent',{}).get(owner) and s.get('channel_tracking',{}).get(owner) and p and r['channel']==str(s['settings']['channel']))
 
@@ -54,6 +58,32 @@ def capture(s,mid,text,at=None,initial=True):
         versions.pop(1);old['omitted']+=1
     rows[mid]=old
     return True
+
+def capture_new_event(s,mid,user,channel,text):
+    """Capture a real create event even if history repair indexed its reference first.
+    Never create archives from recovered historical text or overwrite a captured original.
+    """
+    mid=str(mid);r=s['replies'].get(mid)
+    if not r or r['user']!=str(user) or r['channel']!=str(channel) or not eligible(s,r):return False
+    if mid in s.get('answer_archive',{}):return False
+    saved=capture(s,mid,text)
+    if saved:logging.info('Owner archive: initial version captured')
+    elif cipher() is None:logging.warning('Owner archive: disabled; ANSWER_ARCHIVE_KEY missing')
+    elif not isinstance(text,str) or not text.strip():logging.info('Owner archive: no text available for capture')
+    return saved
+
+def health(s):
+    """Owner-only operational diagnosis. Never expose key, IDs or message text."""
+    c=cipher()
+    if c is None:return 'Disabled — ANSWER_ARCHIVE_KEY missing. Add it to the bot service in Railway.'
+    owner=owner_id()
+    if not s.get('consent',{}).get(owner) or not s.get('channel_tracking',{}).get(owner):return 'Disabled — owner automatic channel tracking is off.'
+    rows=[r for r in s.get('answer_archive',{}).values() if eligible(s,r) and datetime.fromisoformat(r['expires'])>clock()]
+    if rows:
+        from cryptography.fernet import InvalidToken
+        try:c.decrypt(rows[0]['versions'][0]['text'].encode())
+        except InvalidToken:return 'Key mismatch — restore the original ANSWER_ARCHIVE_KEY; existing ciphertext was not erased.'
+    return f'Enabled — {len(rows)} captured message(s), {sum(bool(r.get("deleted")) for r in rows)} deleted. New owner messages only.'
 
 def deleted(s,mid,at=None):
     r=s.get('answer_archive',{}).get(str(mid));at=at or clock()
