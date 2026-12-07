@@ -54,8 +54,8 @@ class LiveHistory(unittest.IsolatedAsyncioTestCase):
         self.s['share']['10']=False;self.assertIsNone(await self.b.live_answer(self.i,self.s['replies']['1236'],True));self.ch.fetch_message.assert_not_called()
     async def test_deleted_fetch_clears_record(self):
         self.ch.fetch_message.side_effect=self.NotFound();await m.personal_answer_detail(self.i,'1234',AsyncMock());self.assertNotIn('1235',self.s['replies']);self.assertNotIn('1237',self.s['replies']);self.assertIn('0 of your messages',self.i.screen['content']);self.env['persist'].assert_awaited()
-    async def test_sensitive_sections_link_only(self):
-        self.s['posts']['1234']['adult']=True;await m.personal_answer_detail(self.i,'1234',AsyncMock());self.assertNotIn('Text 1235',self.i.screen['content']);self.assertIn('Open original message',self.i.screen['content'])
+    async def test_flagged_question_personal_live_preview(self):
+        self.s['posts']['1234']['adult']=True;await m.personal_answer_detail(self.i,'1234',AsyncMock());self.assertIn('Text 1235',self.i.screen['content']);self.assertIn('Open original message',self.i.screen['content'])
     async def test_permission_recheck(self):
         self.ch.permissions_for=lambda u:types.SimpleNamespace(view_channel=False,read_message_history=True);self.assertIsNone(await self.b.live_answer(self.i,self.s['replies']['1235']));self.ch.fetch_message.assert_not_called()
     async def test_opt_in_routes(self):

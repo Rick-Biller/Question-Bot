@@ -8,6 +8,9 @@ from discord import app_commands
 import core
 import mobile
 import presentation
+import history_repair
+from types import SimpleNamespace
+from collections import deque
 from copy import deepcopy
 
 logging.basicConfig(level=logging.INFO,format='%(asctime)s %(levelname)s %(message)s')
@@ -296,7 +299,7 @@ async def post(scheduled=False,qid=None,replacement_for=None):
     core.commit_post(s,p,m.id);await persist()
     if replacement_for:await refresh_question_view(str(replacement_for))
     if scheduled or replacement_for:
-        try:await record('system','scheduled' if scheduled else 'replacement',{'label':'Daily question posted' if scheduled else 'Replacement question posted','changes':[],'detail':f"Question #{p['qid']} · Channel <#{p['channel']}> · Message {m.id}"})
+        try:await record('system','scheduled' if scheduled else 'replacement',{'label':'Daily question posted' if scheduled else 'Replacement question posted','changes':[],'detail':history_repair.delivery_detail(s,m.id)})
         except Exception:logging.exception('Could not save delivery audit')
     return m
 
@@ -316,14 +319,15 @@ class Client(discord.Client):
             changed=core.initialize_owner_answers(s,OWNER,PEOPLE)
             repaired=core.refresh_answer_scopes(s,PEOPLE)
             pruned=core.archive.prune(s)
-            if changed or repaired or pruned:await persist()
+            history_changed=history_repair.prepare(s,PEOPLE)
+            if changed or repaired or pruned or history_changed:await persist()
         self.add_view(DeclineView())
         self.add_view(DeclineView(preview=True))
         self.add_view(LegacyKeepView())
         view_refresh_queue.update(dict.fromkeys(reversed(s['posts'])))
-        await self.tree.sync(guild=discord.Object(id=GUILD));ticker.start();button_refresh.start()
+        await self.tree.sync(guild=discord.Object(id=GUILD));ticker.start();button_refresh.start();history_refresh.start()
     async def on_ready(self):
-        logging.info('Bot v3.8 ready; guild=%s question_channel=%s message_content=%s active_question=%s tracking=%s/%s',GUILD,s['settings']['channel'],self.intents.message_content,s.get('question_boundaries',{}).get(str(s['settings']['channel'])) in s['posts'],sum(bool(s['consent'].get(str(u)) and s.get('channel_tracking',{}).get(str(u))) for u in PEOPLE),len(PEOPLE))
+        logging.info('Bot v3.9.1 ready; guild=%s question_channel=%s message_content=%s active_question=%s tracking=%s/%s',GUILD,s['settings']['channel'],self.intents.message_content,s.get('question_boundaries',{}).get(str(s['settings']['channel'])) in s['posts'],sum(bool(s['consent'].get(str(u)) and s.get('channel_tracking',{}).get(str(u))) for u in PEOPLE),len(PEOPLE))
     async def on_message(self,m):
         if not m.guild or m.guild.id!=GUILD or m.author.id not in PEOPLE or m.author.bot or getattr(m,'webhook_id',None):return
         if m.type not in (discord.MessageType.default,discord.MessageType.reply):return
@@ -546,6 +550,118 @@ async def recover_answers(i,pid=None,owner_review=False):
         logging.warning('Answer recovery failed: %s',type(exc).__name__)
         return 'Could not check channel history. Verify View Channel and Read Message History, then refresh.'
 
+
+# Automatic repair runs independently of menu interactions; one bounded request per pass.
+history_ref_queue=None
+history_tick=0
+history_last_job=None
+
+async def history_member(ch,uid):
+    member=ch.guild.get_member(uid) or await ch.guild.fetch_member(uid)
+    perms=ch.permissions_for(member)
+    if not (perms.view_channel and perms.read_message_history):return None
+    return member
+
+async def check_history_reference(mid):
+    r=s['replies'].get(mid)
+    if not r or int(r['user']) not in PEOPLE or not s['consent'].get(r['user']):return
+    p=s['posts'].get(r['post'])
+    if not p or p['channel']!=r['channel']:return
+    ch=await channel(r['channel'])
+    if not await history_member(ch,int(r['user'])):return
+    existing_archive=s.get('answer_archive',{}).get(mid)
+    version_count=len(existing_archive['versions']) if existing_archive else 0
+    try:
+        msg=await ch.fetch_message(int(mid))
+    except discord.NotFound:
+        async with lock:
+            if s['replies'].get(mid) is r and s['consent'].get(r['user']):
+                core.remove_answer(s,mid);await persist()
+        return
+    # No newly archived text: only reconcile a revision of an existing eligible archive.
+    if str(msg.author.id)!=r['user'] or msg.author.bot:return
+    async with lock:
+        if (s['replies'].get(mid) is r and existing_archive is not None and
+                s.get('answer_archive',{}).get(mid) is existing_archive and
+                len(existing_archive['versions'])==version_count and core.archive.record(s,mid,r['user'])):
+            if core.archive.capture(s,mid,msg.content,initial=False):await persist()
+
+async def repair_log_message(mid):
+    item=s.get('history_log_repairs',{}).get(mid)
+    if not item:return
+    if item['channel']!=str(s['settings']['log_channel']):
+        # The operator changed channels; do not scan a former destination.
+        async with lock:
+            s['history_log_repairs'].pop(mid,None);await persist()
+        return
+    ch=await channel(item['channel'])
+    old=item['old'];new=item['new'];matches=[]
+    stamp=datetime.fromisoformat(old['at'])
+    async for msg in ch.history(limit=50,around=stamp):
+        if history_repair.log_matches(msg,old,client.user.id):matches.append(msg)
+    if len(matches)==1:
+        msg=matches[0]
+        # Do not edit a message if another action has already modified it.
+        msg=await ch.fetch_message(msg.id)
+        if history_repair.log_matches(msg,old,client.user.id):
+            text=presentation.format_event(new)
+            if msg.embeds:
+                embed=msg.embeds[0].copy();embed.description=text.split('\n',1)[1]
+                await msg.edit(embed=embed,allowed_mentions=no_mentions)
+            else:await msg.edit(content=text,allowed_mentions=no_mentions)
+    else:logging.info('Historical log repair skipped: exact unique bot message not found')
+    async with lock:
+        if s.get('history_log_repairs',{}).get(mid) is item:
+            s['history_log_repairs'].pop(mid,None);await persist()
+
+@tasks.loop(seconds=5)
+async def history_refresh():
+    global history_ref_queue,history_tick,history_last_job
+    if not client.is_ready():return
+    history_tick+=1
+    if history_ref_queue is None:history_ref_queue=deque(s['replies'])
+    try:
+        log_jobs=s.get('history_log_repairs',{})
+        if log_jobs and history_tick%5==0:
+            mid=next(iter(log_jobs))
+            try:await repair_log_message(mid)
+            except discord.NotFound:
+                async with lock:
+                    log_jobs.pop(mid,None);await persist()
+            except (discord.HTTPException,ValueError):
+                # Rotate on failure rather than blocking other historical logs.
+                async with lock:
+                    if mid in log_jobs:log_jobs[mid]=log_jobs.pop(mid);await persist()
+                logging.warning('Historical log repair unavailable; will retry')
+            return
+        if history_ref_queue and history_tick%2==0:
+            mid=history_ref_queue.popleft()
+            try:await check_history_reference(mid)
+            except (discord.HTTPException,ValueError):
+                # Retry transient failures after other entries, never interpret them as deletion.
+                history_ref_queue.append(mid)
+                logging.warning('History reference check unavailable; will retry')
+            return
+        jobs=history_repair.windows(s,PEOPLE)
+        if not jobs:
+            if history_tick%6!=1:return
+            jobs=history_repair.windows(s,PEOPLE,closed=False)
+        if not jobs:return
+        # Rotate across users/windows so one unavailable channel cannot starve all jobs.
+        index=(jobs.index(history_last_job)+1)%len(jobs) if history_last_job in jobs else 0
+        uid,pid=jobs[index];history_last_job=(uid,pid)
+        ch=await channel(s['posts'][pid]['channel'])
+        member=await history_member(ch,uid)
+        if member is None:return
+        result=await recover_answers(SimpleNamespace(guild_id=GUILD,user=member),pid)
+        if result.startswith('Recovered'):logging.info('Automatic history reconciliation: %s',result.split('.')[0])
+        elif result.startswith('Could not'):logging.warning('Automatic history reconciliation could not read channel history')
+    except (discord.HTTPException,ValueError,KeyError):logging.warning('Automatic history reconciliation unavailable; will retry')
+    except Exception:logging.exception('Automatic history reconciliation failed')
+
+@history_refresh.before_loop
+async def before_history_refresh():await client.wait_until_ready()
+
 async def live_answer(i,r,owner_review=False):
     """Fetch one authorized message on demand; never persist its text or log it."""
     uid=str(i.user.id);mid=str(r['message'])
@@ -562,9 +678,8 @@ async def live_answer(i,r,owner_review=False):
         if not (perms.view_channel and perms.read_message_history):return None
         m=await ch.fetch_message(int(mid))
         if str(m.author.id)!=r['user'] or m.author.bot or not authorized():return None
-        p=s['posts'][r['post']]
-        # Sensitive/adult question sections stay link-only. Do not copy attachments or message bodies into storage.
-        if p.get('adult') or p.get('category')=='intimacy':return 'Sensitive question · Open original message to read. · Status: '+('Edited' if getattr(m,'edited_at',None) else 'Available')
+        # Question labels do not determine whether an authorized live preview is displayed.
+        # Do not expand the encrypted archive or copy attachments into storage.
         if r['user']!=uid and not s.get('channel_tracking',{}).get(r['user']):return 'Direct-reply link only · Open original message to read. · Status: '+('Edited' if getattr(m,'edited_at',None) else 'Available')
         text=m.content
         if owner_review and core.archive.record(s,mid,uid):
@@ -721,7 +836,7 @@ async def execute(i,a,p,v,nav=None):
                 detail=out;change=bool(reset)
                 if reset:detail+=' Question IDs: '+', '.join(reset)
             elif a in ('random','specific'):
-                m=await post(False,int(v[0]) if a=='specific' else None);out=f'Posted: {m.jump_url}';detail=f"Question #{s['posts'][str(m.id)]['qid']} · Message {m.id}"
+                m=await post(False,int(v[0]) if a=='specific' else None);out=f'Posted: {m.jump_url}';detail=history_repair.delivery_detail(s,m.id)
             elif a=='preview':change=False;out=s['questions'][str(int(v[0]))]['question']
             elif a=='qexport':
                 change=False;file=attachment('questions.json',json.dumps([{'question':q['question'],'category':q['category'],'adult':q['adult']} for q in s['questions'].values() if not q['deleted']],ensure_ascii=False,indent=2));out='Question pool only; no private replies.'

@@ -646,7 +646,7 @@ async def answer_preview(i,r,owner=False):
     fetch=getattr(B,'live_answer',None)
     preview=await fetch(i,r,owner) if fetch else 'Open original message to read.'
     if preview is not None:
-        # A direct inline link accompanies the existing button, including link-only sensitive entries.
+        # A direct inline link accompanies the existing button, including link-only entries.
         url=B.link(r);link=f'[Open original message](<{url}>)'
         if 'Open original message to read.' in preview:
             preview=preview.replace('Open original message to read.',link,1)
