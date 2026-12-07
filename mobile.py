@@ -676,12 +676,11 @@ async def owner_answer_detail(i,pid,query='',filter='all',index=0,reply_page=0):
         preview=None if ar and ar.get('deleted') else await answer_preview(i,r,True)
         ar=core.archive.record(B.s,r['message'],i.user.id)
         if ar and (ar.get('deleted') or len(ar['versions'])>1):
-            versions=core.archive.texts(B.s,r['message'],i.user.id)
-            if versions:
-                short=lambda text: archive_escape(text[:100])+('…' if len(text)>100 else '')
-                preview=(('Previous: '+short(versions[0][1])+'\n') if len(versions)>1 else '')+'Latest: '+short(versions[-1][1])+'\nStatus: '+('Deleted' if ar.get('deleted') else 'Edited')
-                if not ar.get('deleted'):preview+=' · [Open original message](<'+B.link(r)+'>)'
-            elif ar.get('deleted'):preview='🗑️ Deleted · encrypted history unavailable'
+            snapshots=core.archive.texts(B.s,r['message'],i.user.id)
+            if snapshots:
+                preview=archive_preview(ar,snapshots,B.link(r))
+            elif ar.get('deleted'):
+                preview='Encrypted history unavailable · Status: '+archive_status(ar)
         if preview is None:continue
         uid=r['user']
         if uid not in names:names[uid]=await member_label(i,uid)
@@ -699,10 +698,37 @@ async def owner_answer_detail(i,pid,query='',filter='all',index=0,reply_page=0):
     body='\n\n'.join(lines) or 'No visible messages. Check the question channel, tracking status and each participant’s sharing preference.'
     if recovery:body+='\n'+recovery
     total=len(review_replies(i,post))
-    await display(i,f'**💬 Question #{core.post_number(B.s,post)}**\n{trim(post["question"],350)}\n\n**Answers** · {total} visible · Page {reply_page+1}/{pages}\n{body}\n\nLive replies and eligible own-message revision history. Deleted messages have no original-message link.',v)
+    await display(i,f'**💬 Question #{core.post_number(B.s,post)}**\n{trim(post["question"],350)}\n\n**Answers** · {total} visible · Page {reply_page+1}/{pages}\n{body}\n\nOwner message history · Open History for full retained versions. Deleted messages have no live link.',v)
 
 def archive_escape(text):
-    return text.replace('@','@\u200b').replace('`','\\`').replace('*','\\*').replace('_','\\_').replace('~','\\~').replace('|','\\|').replace('>','\\>').replace('#','\\#')
+    # Escape Markdown syntax and mentions; archive text is not a trusted UI template.
+    return ''.join('\\'+c if c in r'\`*_~|>[]()#' else c for c in text.replace('@','@\u200b'))
+
+def archive_status(ar):
+    edited=len(ar['versions'])>1 or ar.get('omitted',0)>0
+    return ('Edited & Deleted' if edited else 'Deleted') if ar.get('deleted') else ('Edited' if edited else 'Available')
+
+def archive_preview(ar,snapshots,url):
+    """Keep newest text and as many prior versions as fit; History has full retained versions."""
+    status=archive_status(ar);deleted=bool(ar.get('deleted'));edited=len(snapshots)>1
+    def short(text,limit):
+        escaped=archive_escape(text)
+        return escaped if len(escaped)<=limit else escaped[:max(0,limit-1)]+'…'
+    latest=short(snapshots[-1][1],110 if edited else 240)
+    if edited:
+        lines=[('Last message: ' if deleted else 'Live message: ')+latest,'Edits:']
+        # Allocate a bounded inline budget without silently dropping whole edits.
+        prior=snapshots[:-1];remaining=240-sum(len(line)+1 for line in lines)
+        for n,(_,text) in enumerate(prior):
+            piece=short(text,60)
+            if len(piece)+1>remaining:
+                lines.append(f'{len(prior)-n} more in History');break
+            lines.append(piece);remaining-=len(piece)+1
+        if ar.get('omitted'):lines.append(f'{ar["omitted"]} older revisions expired from version limit')
+        body='\n'.join(lines)+'\n'
+    else:body=latest+' · '
+    if not deleted:body+=f'[Open original message](<{url}>) · '
+    return body+'Status: '+status
 
 async def owner_revision_detail(i,mid,back,index=0):
     if not owner_review_allowed(i):return await panel_error(i,'Permission denied.')
@@ -721,7 +747,7 @@ async def owner_revision_detail(i,mid,back,index=0):
     v.button('Previous',prev,2,disabled=index==0);v.button('Next',nxt,2,disabled=index+1>=len(parts));v.nav(back)
     name=display_author(await member_label(i,ar['user']))
     text=archive_escape(text)
-    status='Deleted' if ar.get('deleted') else 'Available / edited'
+    status=archive_status(ar)
     await display(i,f'**🕒 Message History**\n**{name}** · {status}\nVersion {n+1}/{len(versions)} · {stamp}\nPage {index+1}/{len(parts)}\n\n{text}\n\n{ar["omitted"]} older middle revision(s) omitted. Expires {ar["expires"][:10]}.',v)
 
 async def personal_answer_detail(i,pid,back,index=0):

@@ -1,5 +1,7 @@
 """Explicit owner self-history only. No other participant's content is archived.
 Encrypted snapshots, bounded lifetime, and no retroactive collection.
+Question categories do not classify the content of an owner-authored message.
+Do not use this archive to collect legally sensitive information.
 """
 import os
 from datetime import datetime, timezone, timedelta
@@ -7,7 +9,6 @@ from datetime import datetime, timezone, timedelta
 DAYS=30
 MAX_VERSIONS=20
 MAX_CHARS=4000
-CATEGORIES={'favorites','habits','experience'}
 
 def clock():return datetime.now(timezone.utc)
 
@@ -20,7 +21,7 @@ def cipher():
 def eligible(s,r):
     owner=os.getenv('OWNER_ID','')
     p=s.get('posts',{}).get(r['post'])
-    return bool(owner and r['user']==owner and s.get('consent',{}).get(owner) and s.get('channel_tracking',{}).get(owner) and p and not p.get('adult') and p.get('category') in CATEGORIES and r['channel']==str(s['settings']['channel']))
+    return bool(owner and r['user']==owner and s.get('consent',{}).get(owner) and s.get('channel_tracking',{}).get(owner) and p and r['channel']==str(s['settings']['channel']))
 
 def prune(s,at=None):
     at=at or clock();rows=s.setdefault('answer_archive',{});removed=False
