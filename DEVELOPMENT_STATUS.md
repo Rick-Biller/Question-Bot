@@ -1,0 +1,59 @@
+# Build status
+- Implemented, core tested: revised 365-question seed; normalized duplicate prevention; balanced selection; scheduling date arithmetic and defaults; manual extra post logic; persistent SQLite state; reply-link consent/access model.
+- Implemented, awaiting live verification: Discord menu, schedule service, notification and pending send recovery, PostgreSQL backend, management grants, channel checks, import/export, logs, direct reply metadata capture, deleted-link handling.
+- Implemented, syntax checked only: separate voluntary compatibility HTML and text journal.
+- Deliberately not implemented: collecting sensitive reply text, Discord message-text exports, automatic user/relationship profiling using Discord API data. No AI assessment of Discord answers.
+- User tasks: create app and private adult channel, set variables, provision database, install/deploy, confirm permissions and privacy notice/contact, test live before enabling schedule.
+
+## v1.1 preview
+- Implemented and core tested: priority basic questions, 365-question count and balance, private per-person skip markers, undo/deletion/reply clearing, seed upgrade preserving used/custom questions. 28/28 core tests passed; Python compilation passed.
+- Implemented, awaiting live verification: persistent Discord button and ephemeral undo, history display, PostgreSQL upgrade. New posts only.
+- No change to compatibility or reply-text archival compliance boundaries.
+
+## v1.2 preview
+- Implemented: 37 revised prompts, including removal of three already-known topics; online and prospective long-distance relationship focus; early-priority coverage of readiness, communication and first meeting; versioned migration preserves historical snapshots and custom edits.
+- Verified: 32/32 core tests, 365 normalized unique question texts, unchanged category counts, Python compilation. No new variables.
+- Pending: live Discord, PostgreSQL, Railway integration. Private decline functionality and separate compatibility assessment remain unchanged.
+
+## v1.3 preview
+- Ten seed question text updates: five replacements, one exact requested edit and four additional wording revisions. All 365 seed questions are normalized-unique and preserve category balance.
+- Versioned upgrade preserves custom edits and historical snapshots, retires previously posted rejected originals and applies wording-only edits to future posts.
+- 35/35 core tests passed; Python compilation passed. Discord and PostgreSQL live integration remain unverified. No new environment variables.
+
+## v1.4
+- Implemented replacement on either participant skip, persistent queue, one replacement per post, category preference/fallback, and history linkage. Original remains visible; no scheduled day consumed.
+- 42/42 local core tests passed and Python compilation passed. Live Discord/PostgreSQL integration remains pending.
+
+## v1.5
+- Three per-post skip modes (one, both, vote), reason-free uncomfortable button, optional explicit keep/skip voting, duplicate prevention, persistent vote state and searchable identity-aware action history. Named visibility requires participant membership, permission and the other participant's opt-in. General log channel receives anonymous activity notices. No question changes or new variables.
+- 52 local core tests passed; Python compilation passed. Live Discord component/menu callbacks, permission behavior, and PostgreSQL remain unverified. No deployment performed.
+
+## v1.6 update
+| Feature | Status |
+|---|---|
+| Personal Remember and Favorites reference collections | Core tested; Discord menu pending live test |
+| Owner-only opt-in cross-collection viewing | Core tested; Discord menu pending live test |
+| Postpone with timed/manual release and replacement | Core tested; Discord button pending live test |
+| Revisit history by response/skip/postpone status | Core tested; Discord menu pending live test |
+| Adjustable weights and default equal weighting | Core tested |
+| Personal progress and consent-gated both-answered count | Core progress tested; Discord aggregate pending live test |
+| Migration and persistence | SQLite tested; PostgreSQL pending |
+| Existing 365 questions and skip modes | Retained |
+
+64 local core tests passed and Python compilation passed. No deployment or live Discord/PG test performed; packages unavailable locally. Remember uses references, not private answer text. No new variables. Owner access requires explicit saver opt-in, and reply sharing remains independent. Postpone bypasses skip votes as a separate explicit action and adds its button on new messages only.
+
+## v1.7 mobile-first update
+- Implemented: private mobile menu, persistent question shortcut, six-section navigation, search/paging/detail actions, native channel/user/role selectors, individual permission selection, settings presets/drafts, skip history participant filter, management log browser.
+- Preserved: all original v1.6 core features, question seed, consent rules, existing storage, skip/postpone modes and schedule defaults. No new variables or schema migration.
+- Verified: 64 existing core tests + 12 mobile navigation/layout tests using a Discord test double = 76 passing tests. Python compile passed.
+- Limitations: no actual Discord client, Android/iOS rendering, PostgreSQL or Railway verification. Advanced bulk recycle and pending-send recovery still accept IDs; custom text, import files, initial deployment values and time zone may require keyboard entry. No bot deployment performed.
+
+## v1.8 personal menu shortcut
+- New daily posts use My Menu in place of My Question, retaining the persistent component ID. Private participant-only hub includes direct save/favorite actions, current-question tools, personal collections, status-filtered history and progress. /menu and existing privacy rules remain unchanged.
+- 82 local tests passed (six new simulated navigation, access and isolation checks), Python compilation passed. No question, schema or variable changes. Actual Discord mobile and PostgreSQL testing remains pending. Older v1.7 buttons retain their label but route to the new hub.
+
+
+## v1.9 single-panel update
+- Implemented: per-user active private panel, in-place navigation/results/errors/exports, shared entry points for My Menu and /menu, skip/vote/postpone response reuse, modal stale-state protection, close and timeout cleanup, public-message edit guard.
+- Verified: 82 prior local tests and 12 new simulated interaction tests (94 total); Python compilation passed. Question seed and core.py unchanged.
+- Limitations: no discord.py or psycopg installed locally, no real mobile or database integration test; expired/dismissed/restart panels may need to reopen, and slash commands may show a transient acknowledgement. No new variables. No deployment performed.

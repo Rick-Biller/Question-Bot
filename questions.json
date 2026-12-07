@@ -1,0 +1,2216 @@
+[
+  {
+    "id": 1,
+    "question": "What’s a place from your past that feels especially meaningful?",
+    "category": "experience",
+    "adult": false
+  },
+  {
+    "id": 2,
+    "question": "What kind of closeness or space do you prefer after intimacy?",
+    "category": "intimacy",
+    "adult": true
+  },
+  {
+    "id": 3,
+    "question": "How would you feel about exchanging handwritten notes or letters?",
+    "category": "romance",
+    "adult": false
+  },
+  {
+    "id": 4,
+    "question": "What country or general area do you live in? Only share what you're comfortable with.",
+    "category": "experience",
+    "adult": false,
+    "priority": 2
+  },
+  {
+    "id": 5,
+    "question": "What’s your go-to order when you get takeout?",
+    "category": "favorites",
+    "adult": false
+  },
+  {
+    "id": 6,
+    "question": "If things work out between us, what would you realistically be willing to change to close the distance?",
+    "category": "future",
+    "adult": false
+  },
+  {
+    "id": 7,
+    "question": "What's your first name, if you're comfortable sharing it?",
+    "category": "habits",
+    "adult": false,
+    "priority": 2
+  },
+  {
+    "id": 8,
+    "question": "What’s something you wish you could tell your younger self?",
+    "category": "experience",
+    "adult": false
+  },
+  {
+    "id": 9,
+    "question": "What's an unexpected little thing you find attractive in someone?",
+    "category": "romance",
+    "adult": false
+  },
+  {
+    "id": 10,
+    "question": "What game would you love for us to play together regularly?",
+    "category": "romance",
+    "adult": false
+  },
+  {
+    "id": 11,
+    "question": "What’s your favorite way to receive affection?",
+    "category": "romance",
+    "adult": false
+  },
+  {
+    "id": 12,
+    "question": "What emotion is easiest for you to express openly?",
+    "category": "emotion",
+    "adult": false
+  },
+  {
+    "id": 13,
+    "question": "What’s something people often misunderstand about you?",
+    "category": "habits",
+    "adult": false
+  },
+  {
+    "id": 14,
+    "question": "What's a romantic surprise you've always wanted to receive?",
+    "category": "romance",
+    "adult": false
+  },
+  {
+    "id": 15,
+    "question": "What’s a moment when someone showed you unexpected kindness?",
+    "category": "experience",
+    "adult": false
+  },
+  {
+    "id": 16,
+    "question": "If we started dating, when would you feel comfortable telling friends or family about us?",
+    "category": "trust",
+    "adult": false
+  },
+  {
+    "id": 17,
+    "question": "How would you like us to handle messages that sound more upset than they were intended to?",
+    "category": "trust",
+    "adult": false
+  },
+  {
+    "id": 18,
+    "question": "What’s a habit you have that most people don't know about?",
+    "category": "habits",
+    "adult": false
+  },
+  {
+    "id": 19,
+    "question": "What does a satisfying emotional, romantic and sexual connection look like to you?",
+    "category": "intimacy",
+    "adult": true
+  },
+  {
+    "id": 20,
+    "question": "When we're on a call, do you prefer having something planned or just seeing what we end up doing?",
+    "category": "habits",
+    "adult": false,
+    "priority": 0
+  },
+  {
+    "id": 21,
+    "question": "What does your ideal day look like?",
+    "category": "habits",
+    "adult": false
+  },
+  {
+    "id": 22,
+    "question": "What’s your biggest insecurity when getting close to someone?",
+    "category": "emotion",
+    "adult": false
+  },
+  {
+    "id": 23,
+    "question": "What’s a belief about yourself you’re trying to unlearn?",
+    "category": "emotion",
+    "adult": false
+  },
+  {
+    "id": 24,
+    "question": "What music would you play when you need to feel understood?",
+    "category": "favorites",
+    "adult": false
+  },
+  {
+    "id": 25,
+    "question": "What’s a risk you took that you’re glad you did?",
+    "category": "experience",
+    "adult": false
+  },
+  {
+    "id": 26,
+    "question": "What was a piece of advice you got growing up that turned out to be wrong?",
+    "category": "experience",
+    "adult": false
+  },
+  {
+    "id": 27,
+    "question": "How important is it to you that a partner is patient when you're not ready for intimacy?",
+    "category": "intimacy",
+    "adult": true
+  },
+  {
+    "id": 28,
+    "question": "What makes you feel physically and sexually desired?",
+    "category": "intimacy",
+    "adult": true
+  },
+  {
+    "id": 29,
+    "question": "What would you consider disrespectful in a relationship, even if it isn't cheating?",
+    "category": "trust",
+    "adult": false
+  },
+  {
+    "id": 30,
+    "question": "What’s something you used to be afraid of but are no longer afraid of?",
+    "category": "experience",
+    "adult": false
+  },
+  {
+    "id": 31,
+    "question": "What's something you wish we did together more often?",
+    "category": "romance",
+    "adult": false
+  },
+  {
+    "id": 32,
+    "question": "How do you like to handle disagreements?",
+    "category": "trust",
+    "adult": false
+  },
+  {
+    "id": 33,
+    "question": "What’s an achievement from your younger years that you still feel proud of?",
+    "category": "experience",
+    "adult": false
+  },
+  {
+    "id": 34,
+    "question": "What does a fair balance of effort look like when one person is busier than the other?",
+    "category": "trust",
+    "adult": false
+  },
+  {
+    "id": 35,
+    "question": "How do you feel about affection that does not lead to sexual activity?",
+    "category": "intimacy",
+    "adult": true
+  },
+  {
+    "id": 36,
+    "question": "What’s an experience that changed how you view friendship?",
+    "category": "experience",
+    "adult": false
+  },
+  {
+    "id": 37,
+    "question": "How do you react when plans change out of nowhere?",
+    "category": "habits",
+    "adult": false
+  },
+  {
+    "id": 38,
+    "question": "What little romantic gestures mean the most to you?",
+    "category": "romance",
+    "adult": false
+  },
+  {
+    "id": 39,
+    "question": "What makes you feel really loved, wanted and desired?",
+    "category": "romance",
+    "adult": false
+  },
+  {
+    "id": 40,
+    "question": "What food could you happily never eat again?",
+    "category": "favorites",
+    "adult": false
+  },
+  {
+    "id": 41,
+    "question": "What’s something from your past that you want a partner to respect without needing every detail?",
+    "category": "experience",
+    "adult": false
+  },
+  {
+    "id": 42,
+    "question": "What’s something you would enjoy teaching me how to do?",
+    "category": "romance",
+    "adult": false
+  },
+  {
+    "id": 43,
+    "question": "What helps you feel comfortable discussing sexual preferences without embarrassment?",
+    "category": "intimacy",
+    "adult": true
+  },
+  {
+    "id": 44,
+    "question": "What's something that can instantly put you in a bad mood?",
+    "category": "emotion",
+    "adult": false
+  },
+  {
+    "id": 45,
+    "question": "Would you rather talk about what feels good in the moment or afterward?",
+    "category": "intimacy",
+    "adult": true
+  },
+  {
+    "id": 46,
+    "question": "What trait in yourself are you actively trying to improve?",
+    "category": "habits",
+    "adult": false
+  },
+  {
+    "id": 47,
+    "question": "How do you like someone to show they’re interested in getting closer without pressuring you?",
+    "category": "intimacy",
+    "adult": true
+  },
+  {
+    "id": 48,
+    "question": "What’s a sign that a disagreement has actually been resolved for you?",
+    "category": "trust",
+    "adult": false
+  },
+  {
+    "id": 49,
+    "question": "What do you prefer to do on a rainy day?",
+    "category": "favorites",
+    "adult": false
+  },
+  {
+    "id": 50,
+    "question": "What’s a memory that makes you laugh every time you think about it?",
+    "category": "experience",
+    "adult": false
+  },
+  {
+    "id": 51,
+    "question": "What are your soft boundaries and hard limits when it comes to intimacy?",
+    "category": "intimacy",
+    "adult": true
+  },
+  {
+    "id": 52,
+    "question": "When would you feel ready to call someone your partner?",
+    "category": "trust",
+    "adult": false
+  },
+  {
+    "id": 53,
+    "question": "What's something new you'd want us to try together?",
+    "category": "romance",
+    "adult": false
+  },
+  {
+    "id": 54,
+    "question": "What’s something about our connection that surprised you?",
+    "category": "romance",
+    "adult": false
+  },
+  {
+    "id": 55,
+    "question": "When's your birthday? Month and day are enough.",
+    "category": "favorites",
+    "adult": false,
+    "priority": 1
+  },
+  {
+    "id": 56,
+    "question": "What kind of emotional support do you find unhelpful even when it is well meant?",
+    "category": "emotion",
+    "adult": false
+  },
+  {
+    "id": 57,
+    "question": "What's something you've never experienced in a relationship but really want to?",
+    "category": "romance",
+    "adult": false
+  },
+  {
+    "id": 58,
+    "question": "What makes you feel confident in yourself?",
+    "category": "emotion",
+    "adult": false
+  },
+  {
+    "id": 59,
+    "question": "When you're having a good day, what usually puts you in that mood?",
+    "category": "emotion",
+    "adult": false
+  },
+  {
+    "id": 60,
+    "question": "How do you like to spend the first hour after a stressful workday or school day?",
+    "category": "habits",
+    "adult": false
+  },
+  {
+    "id": 61,
+    "question": "What’s something you would want me to know about you before introducing me to your family or closest friends?",
+    "category": "future",
+    "adult": false
+  },
+  {
+    "id": 62,
+    "question": "What helps you feel grounded when your thoughts are racing?",
+    "category": "emotion",
+    "adult": false
+  },
+  {
+    "id": 63,
+    "question": "How do you respond when someone you care about is upset but cannot explain why?",
+    "category": "emotion",
+    "adult": false
+  },
+  {
+    "id": 64,
+    "question": "What kind of artwork, decoration or aesthetic would you want in your own space?",
+    "category": "favorites",
+    "adult": false
+  },
+  {
+    "id": 65,
+    "question": "How would you like me to respond when you make an affectionate gesture?",
+    "category": "romance",
+    "adult": false
+  },
+  {
+    "id": 66,
+    "question": "How far in advance do you prefer to make plans?",
+    "category": "habits",
+    "adult": false
+  },
+  {
+    "id": 67,
+    "question": "If we could spend a weekend anywhere together, where would you want to go?",
+    "category": "romance",
+    "adult": false
+  },
+  {
+    "id": 68,
+    "question": "What do you consider cheating or crossing a relationship boundary?",
+    "category": "trust",
+    "adult": false
+  },
+  {
+    "id": 69,
+    "question": "What household chore do you dislike the most?",
+    "category": "habits",
+    "adult": false
+  },
+  {
+    "id": 70,
+    "question": "Do you have any pets? What are their names?",
+    "category": "habits",
+    "adult": false,
+    "priority": 1
+  },
+  {
+    "id": 71,
+    "question": "What’s something you tend to procrastinate on, and why?",
+    "category": "habits",
+    "adult": false
+  },
+  {
+    "id": 72,
+    "question": "Are there ways of flirting that make you uncomfortable rather than excited?",
+    "category": "intimacy",
+    "adult": true
+  },
+  {
+    "id": 73,
+    "question": "What’s your favorite food?",
+    "category": "favorites",
+    "adult": false,
+    "priority": 1
+  },
+  {
+    "id": 74,
+    "question": "How do you prefer someone to respond when you are disappointed in yourself?",
+    "category": "emotion",
+    "adult": false
+  },
+  {
+    "id": 75,
+    "question": "What’s a career or education goal that matters to you?",
+    "category": "future",
+    "adult": false
+  },
+  {
+    "id": 76,
+    "question": "What’s a situation where you need patience more than encouragement?",
+    "category": "emotion",
+    "adult": false
+  },
+  {
+    "id": 77,
+    "question": "How much personal space and alone time do you need?",
+    "category": "trust",
+    "adult": false
+  },
+  {
+    "id": 78,
+    "question": "How do you feel about sharing intimate messages, and what privacy boundaries would you want around them?",
+    "category": "intimacy",
+    "adult": true
+  },
+  {
+    "id": 79,
+    "question": "Do you prefer cuddling face-to-face or lying close in another way?",
+    "category": "intimacy",
+    "adult": true
+  },
+  {
+    "id": 80,
+    "question": "What makes an apology feel real to you?",
+    "category": "trust",
+    "adult": false
+  },
+  {
+    "id": 81,
+    "question": "Do you prefer someone helping you with chores or leaving you to do them your way?",
+    "category": "habits",
+    "adult": false
+  },
+  {
+    "id": 82,
+    "question": "If things work out, where would you hope we are a year from now?",
+    "category": "future",
+    "adult": false
+  },
+  {
+    "id": 83,
+    "question": "What part of your personality comes out only around people you trust?",
+    "category": "habits",
+    "adult": false
+  },
+  {
+    "id": 84,
+    "question": "How should a partner respond if you feel self-conscious about your body during a romantic moment?",
+    "category": "intimacy",
+    "adult": true
+  },
+  {
+    "id": 85,
+    "question": "How do you feel about having a regular check-in about intimacy and whether our preferences have changed?",
+    "category": "intimacy",
+    "adult": true
+  },
+  {
+    "id": 86,
+    "question": "What are three things that can instantly make your day better?",
+    "category": "favorites",
+    "adult": false
+  },
+  {
+    "id": 87,
+    "question": "Are there any intimate interests or fantasies you would feel comfortable discussing?",
+    "category": "intimacy",
+    "adult": true
+  },
+  {
+    "id": 88,
+    "question": "What's your favorite smell when you walk into a house?",
+    "category": "favorites",
+    "adult": false
+  },
+  {
+    "id": 89,
+    "question": "How can I give you space without making you feel ignored?",
+    "category": "emotion",
+    "adult": false
+  },
+  {
+    "id": 90,
+    "question": "What type of humor makes you laugh the hardest?",
+    "category": "favorites",
+    "adult": false
+  },
+  {
+    "id": 91,
+    "question": "What’s a childhood comfort you still enjoy today?",
+    "category": "experience",
+    "adult": false
+  },
+  {
+    "id": 92,
+    "question": "When we're in a group call or game together, what makes you feel included?",
+    "category": "romance",
+    "adult": false
+  },
+  {
+    "id": 93,
+    "question": "How much involvement would you want family to have in your household decisions?",
+    "category": "future",
+    "adult": false
+  },
+  {
+    "id": 94,
+    "question": "What’s an experience you wish you could relive for one day?",
+    "category": "experience",
+    "adult": false
+  },
+  {
+    "id": 95,
+    "question": "Would you rather live in a quiet area or somewhere with a lot going on?",
+    "category": "future",
+    "adult": false
+  },
+  {
+    "id": 96,
+    "question": "What perfume, cologne or scent do you like on someone else?",
+    "category": "favorites",
+    "adult": false
+  },
+  {
+    "id": 97,
+    "question": "Who taught you a lesson that you still use today?",
+    "category": "experience",
+    "adult": false
+  },
+  {
+    "id": 98,
+    "question": "Would you rather live close to family or have more distance?",
+    "category": "future",
+    "adult": false
+  },
+  {
+    "id": 99,
+    "question": "Where did you grow up? A general area is fine.",
+    "category": "experience",
+    "adult": false,
+    "priority": 1
+  },
+  {
+    "id": 100,
+    "question": "What makes you feel comfortable enough to be physically close to someone?",
+    "category": "intimacy",
+    "adult": true
+  },
+  {
+    "id": 101,
+    "question": "What are your feelings about marriage or partnership?",
+    "category": "future",
+    "adult": false
+  },
+  {
+    "id": 102,
+    "question": "What helps you admit that your feelings have changed since an earlier conversation?",
+    "category": "trust",
+    "adult": false
+  },
+  {
+    "id": 103,
+    "question": "What would help you feel heard if we cannot immediately agree on a solution?",
+    "category": "trust",
+    "adult": false
+  },
+  {
+    "id": 104,
+    "question": "What helps you get into a cuddly mood after a busy day?",
+    "category": "intimacy",
+    "adult": true
+  },
+  {
+    "id": 105,
+    "question": "What was your favorite childhood game or toy?",
+    "category": "experience",
+    "adult": false
+  },
+  {
+    "id": 106,
+    "question": "What’s a decision that changed the direction of your life?",
+    "category": "experience",
+    "adult": false
+  },
+  {
+    "id": 107,
+    "question": "What’s a tradition from your childhood that you would like to keep?",
+    "category": "experience",
+    "adult": false
+  },
+  {
+    "id": 108,
+    "question": "Would you rather settle somewhere permanently or move around over the years?",
+    "category": "future",
+    "adult": false
+  },
+  {
+    "id": 109,
+    "question": "What would your ideal first in-person date with me look like?",
+    "category": "romance",
+    "adult": false
+  },
+  {
+    "id": 110,
+    "question": "What's a style of clothing you find especially attractive on someone?",
+    "category": "romance",
+    "adult": false
+  },
+  {
+    "id": 111,
+    "question": "What did you want to be when you were a child?",
+    "category": "experience",
+    "adult": false
+  },
+  {
+    "id": 112,
+    "question": "How do you feel about spontaneous intimacy compared with planned intimacy?",
+    "category": "intimacy",
+    "adult": true
+  },
+  {
+    "id": 113,
+    "question": "How do you like celebrating your birthday?",
+    "category": "favorites",
+    "adult": false
+  },
+  {
+    "id": 114,
+    "question": "What makes you feel emotionally safe with someone?",
+    "category": "emotion",
+    "adult": false
+  },
+  {
+    "id": 115,
+    "question": "What helps you settle down before going to sleep?",
+    "category": "habits",
+    "adult": false
+  },
+  {
+    "id": 116,
+    "question": "What's your favorite pizza topping?",
+    "category": "favorites",
+    "adult": false
+  },
+  {
+    "id": 117,
+    "question": "How can someone tell when something is bothering you?",
+    "category": "emotion",
+    "adult": false
+  },
+  {
+    "id": 118,
+    "question": "Do you like receiving flowers or would you prefer a different romantic gift?",
+    "category": "romance",
+    "adult": false
+  },
+  {
+    "id": 119,
+    "question": "How do you usually deal with guilt after you have hurt someone?",
+    "category": "emotion",
+    "adult": false
+  },
+  {
+    "id": 120,
+    "question": "What’s your favorite animal?",
+    "category": "favorites",
+    "adult": false,
+    "priority": 1
+  },
+  {
+    "id": 121,
+    "question": "What are your expectations about staying friends with former partners?",
+    "category": "trust",
+    "adult": false
+  },
+  {
+    "id": 122,
+    "question": "What's your favorite sport to play or watch, if any?",
+    "category": "favorites",
+    "adult": false,
+    "priority": 1
+  },
+  {
+    "id": 123,
+    "question": "Where would you ideally like to live in the future, and what draws you there?",
+    "category": "future",
+    "adult": false
+  },
+  {
+    "id": 124,
+    "question": "If we met in person, how slowly or quickly would you want to get physically close?",
+    "category": "intimacy",
+    "adult": true
+  },
+  {
+    "id": 125,
+    "question": "What’s something you changed your mind about as you got older?",
+    "category": "experience",
+    "adult": false
+  },
+  {
+    "id": 126,
+    "question": "Do you enjoy being held for a long time, or do you start to need space?",
+    "category": "intimacy",
+    "adult": true
+  },
+  {
+    "id": 127,
+    "question": "What does a healthy and successful relationship look like to you?",
+    "category": "trust",
+    "adult": false
+  },
+  {
+    "id": 128,
+    "question": "How do you feel about talking about previous sexual experiences, and what would you prefer to keep private?",
+    "category": "intimacy",
+    "adult": true
+  },
+  {
+    "id": 129,
+    "question": "What would make you comfortable receiving a public compliment from me?",
+    "category": "romance",
+    "adult": false
+  },
+  {
+    "id": 130,
+    "question": "What’s something you tend to overthink?",
+    "category": "emotion",
+    "adult": false
+  },
+  {
+    "id": 131,
+    "question": "What’s a romantic tradition you would like to create together?",
+    "category": "romance",
+    "adult": false
+  },
+  {
+    "id": 132,
+    "question": "What would you want a partner to do if you started crying out of nowhere?",
+    "category": "emotion",
+    "adult": false
+  },
+  {
+    "id": 133,
+    "question": "Do you enjoy clinginess, and how much is too much?",
+    "category": "romance",
+    "adult": false
+  },
+  {
+    "id": 134,
+    "question": "How do you know when you need a break from socializing?",
+    "category": "habits",
+    "adult": false
+  },
+  {
+    "id": 135,
+    "question": "What do you wish someone would understand about you without you having to explain it repeatedly?",
+    "category": "emotion",
+    "adult": false
+  },
+  {
+    "id": 136,
+    "question": "How do you distinguish protecting a relationship from controlling a partner?",
+    "category": "trust",
+    "adult": false
+  },
+  {
+    "id": 137,
+    "question": "What’s something you struggle to communicate?",
+    "category": "emotion",
+    "adult": false
+  },
+  {
+    "id": 138,
+    "question": "What's the first kind of physical affection you'd feel comfortable with when we meet?",
+    "category": "intimacy",
+    "adult": true
+  },
+  {
+    "id": 139,
+    "question": "What little act of care would make your day easier?",
+    "category": "romance",
+    "adult": false
+  },
+  {
+    "id": 140,
+    "question": "What’s a lesson about love you learned from someone other than a romantic partner?",
+    "category": "experience",
+    "adult": false
+  },
+  {
+    "id": 141,
+    "question": "What behavior would help rebuild trust after a normal broken promise?",
+    "category": "trust",
+    "adult": false
+  },
+  {
+    "id": 142,
+    "question": "What kind of conversation makes you feel closer to someone late at night?",
+    "category": "romance",
+    "adult": false
+  },
+  {
+    "id": 143,
+    "question": "What do you do when you realize you have been wrong about something?",
+    "category": "habits",
+    "adult": false
+  },
+  {
+    "id": 144,
+    "question": "What kind of photograph or memory would you like us to create together?",
+    "category": "romance",
+    "adult": false
+  },
+  {
+    "id": 145,
+    "question": "What’s your biggest pet peeve?",
+    "category": "habits",
+    "adult": false
+  },
+  {
+    "id": 146,
+    "question": "What kind of romantic attention would you prefer to keep private?",
+    "category": "romance",
+    "adult": false
+  },
+  {
+    "id": 147,
+    "question": "Do you like talking about intimacy beforehand or figuring things out together as you go?",
+    "category": "intimacy",
+    "adult": true
+  },
+  {
+    "id": 148,
+    "question": "How would you prefer to discuss sexual health and testing with a partner before getting physically close?",
+    "category": "intimacy",
+    "adult": true
+  },
+  {
+    "id": 149,
+    "question": "Do you prefer to discuss serious topics through text, voice calls or in person, and why?",
+    "category": "trust",
+    "adult": false
+  },
+  {
+    "id": 150,
+    "question": "What’s something you could talk about for hours?",
+    "category": "habits",
+    "adult": false
+  },
+  {
+    "id": 151,
+    "question": "What's your favorite type of cake?",
+    "category": "favorites",
+    "adult": false
+  },
+  {
+    "id": 152,
+    "question": "What kind of reassurance means the most to you?",
+    "category": "emotion",
+    "adult": false
+  },
+  {
+    "id": 153,
+    "question": "What type of activity makes you lose track of time?",
+    "category": "favorites",
+    "adult": false
+  },
+  {
+    "id": 154,
+    "question": "How should partners handle differences in how often they want to spend time together?",
+    "category": "trust",
+    "adult": false
+  },
+  {
+    "id": 155,
+    "question": "How do you prefer someone to respond when you are venting about a problem they cannot fix?",
+    "category": "emotion",
+    "adult": false
+  },
+  {
+    "id": 156,
+    "question": "What’s your favorite snack or candy?",
+    "category": "favorites",
+    "adult": false,
+    "priority": 1
+  },
+  {
+    "id": 157,
+    "question": "Do you prefer intimacy to be romantic, playful, passionate or a mixture?",
+    "category": "intimacy",
+    "adult": true
+  },
+  {
+    "id": 158,
+    "question": "How do you feel about coming back to a conversation after you have had time to reflect?",
+    "category": "trust",
+    "adult": false
+  },
+  {
+    "id": 159,
+    "question": "If we ever visited each other, would you prefer having your own place to stay or sharing a space when we're both ready?",
+    "category": "future",
+    "adult": false
+  },
+  {
+    "id": 160,
+    "question": "What types of nonsexual touch should a partner ask about before initiating?",
+    "category": "intimacy",
+    "adult": true
+  },
+  {
+    "id": 161,
+    "question": "Would you rather laugh off an awkward intimate moment or talk about it right away?",
+    "category": "intimacy",
+    "adult": true
+  },
+  {
+    "id": 162,
+    "question": "Did you grow up with any siblings?",
+    "category": "experience",
+    "adult": false,
+    "priority": 1
+  },
+  {
+    "id": 163,
+    "question": "How should we communicate when one of us isn't in the mood or feels uncomfortable?",
+    "category": "intimacy",
+    "adult": true
+  },
+  {
+    "id": 164,
+    "question": "How do you like someone to express that they miss you?",
+    "category": "romance",
+    "adult": false
+  },
+  {
+    "id": 165,
+    "question": "Is there any kind of affectionate touch you don’t enjoy?",
+    "category": "intimacy",
+    "adult": true
+  },
+  {
+    "id": 166,
+    "question": "Are you more of a morning person or a night person?",
+    "category": "habits",
+    "adult": false,
+    "priority": 1
+  },
+  {
+    "id": 167,
+    "question": "If we dated long-distance, how much texting and calling would feel right to you?",
+    "category": "trust",
+    "adult": false,
+    "priority": 1
+  },
+  {
+    "id": 168,
+    "question": "What’s a lifestyle habit you would like to change over the next year?",
+    "category": "habits",
+    "adult": false
+  },
+  {
+    "id": 169,
+    "question": "Would you want a long-distance relationship to have a rough plan for eventually living closer?",
+    "category": "future",
+    "adult": false
+  },
+  {
+    "id": 170,
+    "question": "What makes it easier for you to admit that you are struggling?",
+    "category": "emotion",
+    "adult": false
+  },
+  {
+    "id": 171,
+    "question": "What's an ordinary thing we could do on a call that would make you feel closer to me?",
+    "category": "romance",
+    "adult": false
+  },
+  {
+    "id": 172,
+    "question": "If we dated, how would you want to get to know each other's friends from a distance?",
+    "category": "future",
+    "adult": false
+  },
+  {
+    "id": 173,
+    "question": "What makes you reluctant to ask for help?",
+    "category": "emotion",
+    "adult": false
+  },
+  {
+    "id": 174,
+    "question": "How do you like someone to flirt with you?",
+    "category": "romance",
+    "adult": false
+  },
+  {
+    "id": 175,
+    "question": "What’s a topic you enjoy learning about even when it has no practical use?",
+    "category": "favorites",
+    "adult": false
+  },
+  {
+    "id": 176,
+    "question": "What action matters most after an apology has been accepted?",
+    "category": "trust",
+    "adult": false
+  },
+  {
+    "id": 177,
+    "question": "What does financial stability mean to you?",
+    "category": "future",
+    "adult": false
+  },
+  {
+    "id": 178,
+    "question": "Do you like music playing around the house, or do you prefer it quiet?",
+    "category": "habits",
+    "adult": false,
+    "priority": 0
+  },
+  {
+    "id": 179,
+    "question": "What's something simple you'd love to do with me when we're finally in the same place?",
+    "category": "romance",
+    "adult": false
+  },
+  {
+    "id": 180,
+    "question": "What does loyalty mean to you in a relationship?",
+    "category": "trust",
+    "adult": false
+  },
+  {
+    "id": 181,
+    "question": "What helps you stop comparing yourself to other people?",
+    "category": "emotion",
+    "adult": false
+  },
+  {
+    "id": 182,
+    "question": "If we couldn't talk for a few days, how would you want us to reconnect?",
+    "category": "romance",
+    "adult": false
+  },
+  {
+    "id": 183,
+    "question": "What’s a childhood memory that still makes you smile?",
+    "category": "experience",
+    "adult": false
+  },
+  {
+    "id": 184,
+    "question": "What’s a subject you would like us to be able to discuss without either of us feeling judged?",
+    "category": "future",
+    "adult": false
+  },
+  {
+    "id": 185,
+    "question": "How would you feel about matching profile pictures or avatars if we started dating?",
+    "category": "romance",
+    "adult": false
+  },
+  {
+    "id": 186,
+    "question": "Do you like being asked before a kiss or prefer a spontaneous kiss when you’re both comfortable?",
+    "category": "intimacy",
+    "adult": true
+  },
+  {
+    "id": 187,
+    "question": "What would help you feel comfortable and safe meeting me in person for the first time?",
+    "category": "romance",
+    "adult": false,
+    "priority": 1
+  },
+  {
+    "id": 188,
+    "question": "How do you distinguish friendly affection from romantic flirting with other people?",
+    "category": "trust",
+    "adult": false
+  },
+  {
+    "id": 189,
+    "question": "What would you enjoy receiving in a good-morning or good-night message?",
+    "category": "romance",
+    "adult": false
+  },
+  {
+    "id": 190,
+    "question": "What’s a friendship from your past that taught you something important?",
+    "category": "experience",
+    "adult": false
+  },
+  {
+    "id": 191,
+    "question": "What would make it easier to tell a partner that something intimate didn't feel right?",
+    "category": "intimacy",
+    "adult": true
+  },
+  {
+    "id": 192,
+    "question": "How do you feel about being on a call together while doing separate things?",
+    "category": "habits",
+    "adult": false
+  },
+  {
+    "id": 193,
+    "question": "What’s a little thing you’d love for me to remember about you?",
+    "category": "romance",
+    "adult": false
+  },
+  {
+    "id": 194,
+    "question": "What's a nickname you would give me and why?",
+    "category": "romance",
+    "adult": false
+  },
+  {
+    "id": 195,
+    "question": "When making a big decision, do you rely more on logic, feelings or advice from others?",
+    "category": "habits",
+    "adult": false
+  },
+  {
+    "id": 196,
+    "question": "What kinds of intimate compliments are you comfortable receiving?",
+    "category": "intimacy",
+    "adult": true
+  },
+  {
+    "id": 197,
+    "question": "What makes you feel unwanted or unimportant in a relationship?",
+    "category": "trust",
+    "adult": false
+  },
+  {
+    "id": 198,
+    "question": "How do you respond when someone notices a strength in you that you cannot see yourself?",
+    "category": "emotion",
+    "adult": false
+  },
+  {
+    "id": 199,
+    "question": "What are your biggest relationship deal-breakers?",
+    "category": "trust",
+    "adult": false
+  },
+  {
+    "id": 200,
+    "question": "What’s one possession you would be really sad to lose?",
+    "category": "favorites",
+    "adult": false
+  },
+  {
+    "id": 201,
+    "question": "Are video calls something you enjoy, or do you feel more comfortable with voice calls?",
+    "category": "habits",
+    "adult": false,
+    "priority": 0
+  },
+  {
+    "id": 202,
+    "question": "What's your favorite TV show?",
+    "category": "favorites",
+    "adult": false,
+    "priority": 1
+  },
+  {
+    "id": 203,
+    "question": "Do you enjoy being on a quiet call without feeling like we need to keep talking?",
+    "category": "romance",
+    "adult": false
+  },
+  {
+    "id": 204,
+    "question": "What was your first job or the first responsibility you had growing up?",
+    "category": "experience",
+    "adult": false
+  },
+  {
+    "id": 205,
+    "question": "Would you enjoy taking turns planning surprise dates for each other?",
+    "category": "romance",
+    "adult": false
+  },
+  {
+    "id": 206,
+    "question": "What makes you feel responsible for other people's emotions, if anything?",
+    "category": "emotion",
+    "adult": false
+  },
+  {
+    "id": 207,
+    "question": "Does being late bother you, and when?",
+    "category": "habits",
+    "adult": false
+  },
+  {
+    "id": 208,
+    "question": "What kind of life would you refuse to give up just to be in a relationship?",
+    "category": "future",
+    "adult": false
+  },
+  {
+    "id": 209,
+    "question": "When was the first time you felt someone really understood you?",
+    "category": "experience",
+    "adult": false
+  },
+  {
+    "id": 210,
+    "question": "How do you imagine keeping a relationship strong through major life changes?",
+    "category": "future",
+    "adult": false
+  },
+  {
+    "id": 211,
+    "question": "When you feel hurt, do you tend to become quiet, irritable, distant or something else?",
+    "category": "emotion",
+    "adult": false
+  },
+  {
+    "id": 212,
+    "question": "Would you like us to have a special phrase that only we use?",
+    "category": "romance",
+    "adult": false
+  },
+  {
+    "id": 213,
+    "question": "How do you like to be corrected when you have misunderstood something?",
+    "category": "trust",
+    "adult": false
+  },
+  {
+    "id": 214,
+    "question": "How do you feel about kissing in public compared with private settings?",
+    "category": "intimacy",
+    "adult": true
+  },
+  {
+    "id": 215,
+    "question": "What’s something you wish you gave yourself more credit for?",
+    "category": "emotion",
+    "adult": false
+  },
+  {
+    "id": 216,
+    "question": "What's something you'd like me to notice about you more often?",
+    "category": "romance",
+    "adult": false
+  },
+  {
+    "id": 217,
+    "question": "What’s a fair way to bring up a problem that keeps happening?",
+    "category": "trust",
+    "adult": false
+  },
+  {
+    "id": 218,
+    "question": "How often would you realistically want to visit each other if we were dating?",
+    "category": "future",
+    "adult": false
+  },
+  {
+    "id": 219,
+    "question": "What holiday or annual occasion means the most to you, if any?",
+    "category": "favorites",
+    "adult": false
+  },
+  {
+    "id": 220,
+    "question": "What’s a school memory you still talk about?",
+    "category": "experience",
+    "adult": false
+  },
+  {
+    "id": 221,
+    "question": "What are your biggest turn-offs?",
+    "category": "intimacy",
+    "adult": true
+  },
+  {
+    "id": 222,
+    "question": "What motivates you when you have no one pushing you?",
+    "category": "habits",
+    "adult": false
+  },
+  {
+    "id": 223,
+    "question": "What nicknames or pet names do you enjoy being called?",
+    "category": "romance",
+    "adult": false
+  },
+  {
+    "id": 224,
+    "question": "What does being supported through a difficult period look like to you over time?",
+    "category": "emotion",
+    "adult": false
+  },
+  {
+    "id": 225,
+    "question": "What types of physical affection do you enjoy the most?",
+    "category": "intimacy",
+    "adult": true
+  },
+  {
+    "id": 226,
+    "question": "How do you feel about making big promises early in a relationship?",
+    "category": "trust",
+    "adult": false
+  },
+  {
+    "id": 227,
+    "question": "How important are religion, spirituality or personal philosophy in your future plans, if at all?",
+    "category": "future",
+    "adult": false
+  },
+  {
+    "id": 228,
+    "question": "What type of home would feel most comfortable to you in the long term?",
+    "category": "future",
+    "adult": false
+  },
+  {
+    "id": 229,
+    "question": "How would you want to split the travel costs for visits, if we both felt ready to meet?",
+    "category": "future",
+    "adult": false
+  },
+  {
+    "id": 230,
+    "question": "What’s your biggest fear when becoming attached to someone?",
+    "category": "emotion",
+    "adult": false
+  },
+  {
+    "id": 231,
+    "question": "What’s a family or cultural tradition you would want a partner to understand?",
+    "category": "experience",
+    "adult": false
+  },
+  {
+    "id": 232,
+    "question": "If a friend was doubtful about us dating long-distance, how would you handle that?",
+    "category": "trust",
+    "adult": false
+  },
+  {
+    "id": 233,
+    "question": "How should we handle a disagreement when neither of us has enough energy to talk?",
+    "category": "trust",
+    "adult": false
+  },
+  {
+    "id": 234,
+    "question": "What’s a place you have visited that you would love to return to?",
+    "category": "favorites",
+    "adult": false
+  },
+  {
+    "id": 235,
+    "question": "What’s a song that holds a personal memory for you?",
+    "category": "favorites",
+    "adult": false
+  },
+  {
+    "id": 236,
+    "question": "How should we handle a misunderstanding in front of other people?",
+    "category": "trust",
+    "adult": false
+  },
+  {
+    "id": 237,
+    "question": "What should we do when one of us needs a conversation to end but the other wants to keep talking?",
+    "category": "trust",
+    "adult": false
+  },
+  {
+    "id": 238,
+    "question": "What’s one story about your life that you rarely get the chance to tell?",
+    "category": "experience",
+    "adult": false
+  },
+  {
+    "id": 239,
+    "question": "What’s a personal project you have started but have not told many people about?",
+    "category": "future",
+    "adult": false
+  },
+  {
+    "id": 240,
+    "question": "What’s a memorable compliment you have never forgotten?",
+    "category": "experience",
+    "adult": false
+  },
+  {
+    "id": 241,
+    "question": "How should we communicate if one of us will be busy for longer than usual?",
+    "category": "trust",
+    "adult": false
+  },
+  {
+    "id": 242,
+    "question": "How should we communicate if stress, medication or health changes affect our interest in intimacy?",
+    "category": "intimacy",
+    "adult": true
+  },
+  {
+    "id": 243,
+    "question": "If neither of us could move for a few years, would long-distance still be something you'd want?",
+    "category": "future",
+    "adult": false
+  },
+  {
+    "id": 244,
+    "question": "What kind of social gathering do you enjoy most?",
+    "category": "favorites",
+    "adult": false
+  },
+  {
+    "id": 245,
+    "question": "What’s your favorite color?",
+    "category": "favorites",
+    "adult": false,
+    "priority": 1
+  },
+  {
+    "id": 246,
+    "question": "What emotion do you find hardest to show even when you trust someone?",
+    "category": "emotion",
+    "adult": false
+  },
+  {
+    "id": 247,
+    "question": "How do you react when a shared game becomes frustrating or competitive?",
+    "category": "habits",
+    "adult": false
+  },
+  {
+    "id": 248,
+    "question": "What’s your comfort level with sexually suggestive jokes in private versus around friends?",
+    "category": "intimacy",
+    "adult": true
+  },
+  {
+    "id": 249,
+    "question": "What’s your favorite song or type of music?",
+    "category": "favorites",
+    "adult": false,
+    "priority": 1
+  },
+  {
+    "id": 250,
+    "question": "How do you like to communicate when you want an intimate moment to stop?",
+    "category": "intimacy",
+    "adult": true
+  },
+  {
+    "id": 251,
+    "question": "How can I tell when teasing stops being funny to you?",
+    "category": "trust",
+    "adult": false
+  },
+  {
+    "id": 252,
+    "question": "What kind of affection feels right when you’re tired and just want to relax?",
+    "category": "intimacy",
+    "adult": true
+  },
+  {
+    "id": 253,
+    "question": "How do you cope with disappointment when something important does not work out?",
+    "category": "emotion",
+    "adult": false
+  },
+  {
+    "id": 254,
+    "question": "What's something I do that you think is cute even when I don't notice?",
+    "category": "romance",
+    "adult": false
+  },
+  {
+    "id": 255,
+    "question": "What's your favorite ice cream flavor?",
+    "category": "favorites",
+    "adult": false
+  },
+  {
+    "id": 256,
+    "question": "What’s your favorite game or hobby?",
+    "category": "favorites",
+    "adult": false,
+    "priority": 1
+  },
+  {
+    "id": 257,
+    "question": "What kind of role would you want pets to have in your future household?",
+    "category": "future",
+    "adult": false
+  },
+  {
+    "id": 258,
+    "question": "How important is privacy, such as uninterrupted time or a private space, for feeling relaxed during intimacy?",
+    "category": "intimacy",
+    "adult": true
+  },
+  {
+    "id": 259,
+    "question": "What’s your favorite kind of breakfast?",
+    "category": "favorites",
+    "adult": false
+  },
+  {
+    "id": 260,
+    "question": "What might make it difficult for you to travel for visits?",
+    "category": "future",
+    "adult": false
+  },
+  {
+    "id": 261,
+    "question": "What’s a type of jewelry or accessory you actually like wearing?",
+    "category": "favorites",
+    "adult": false
+  },
+  {
+    "id": 262,
+    "question": "What’s something you used to dislike but now enjoy?",
+    "category": "experience",
+    "adult": false
+  },
+  {
+    "id": 263,
+    "question": "What does commitment look like to you during a period when romance feels less exciting?",
+    "category": "trust",
+    "adult": false
+  },
+  {
+    "id": 264,
+    "question": "What was your first impression of me, and has it changed?",
+    "category": "romance",
+    "adult": false
+  },
+  {
+    "id": 265,
+    "question": "How should we approach situations where our boundaries are different but neither person is wrong?",
+    "category": "trust",
+    "adult": false
+  },
+  {
+    "id": 266,
+    "question": "What are your biggest turn-ons?",
+    "category": "intimacy",
+    "adult": true
+  },
+  {
+    "id": 267,
+    "question": "What’s something you like to have prepared before a busy day?",
+    "category": "habits",
+    "adult": false
+  },
+  {
+    "id": 268,
+    "question": "How do you feel about affectionate messages during a busy day?",
+    "category": "romance",
+    "adult": false
+  },
+  {
+    "id": 269,
+    "question": "What should a partner do if they do not understand why you are upset?",
+    "category": "trust",
+    "adult": false
+  },
+  {
+    "id": 270,
+    "question": "What was your favorite thing to do on weekends growing up?",
+    "category": "experience",
+    "adult": false
+  },
+  {
+    "id": 271,
+    "question": "What’s your preferred way of waking up when someone else is around?",
+    "category": "habits",
+    "adult": false
+  },
+  {
+    "id": 272,
+    "question": "What does being exclusive mean to you, if exclusivity is something you want?",
+    "category": "trust",
+    "adult": false
+  },
+  {
+    "id": 273,
+    "question": "What makes you feel like you can be completely yourself?",
+    "category": "emotion",
+    "adult": false
+  },
+  {
+    "id": 274,
+    "question": "What part of your personality has changed most in recent years?",
+    "category": "experience",
+    "adult": false
+  },
+  {
+    "id": 275,
+    "question": "What would need to happen before you'd seriously consider living closer to each other?",
+    "category": "future",
+    "adult": false
+  },
+  {
+    "id": 276,
+    "question": "What words or behaviors should be off-limits even during an argument?",
+    "category": "trust",
+    "adult": false
+  },
+  {
+    "id": 277,
+    "question": "How do you like to celebrate good news when you are excited about something?",
+    "category": "emotion",
+    "adult": false
+  },
+  {
+    "id": 278,
+    "question": "What’s a moment when you felt truly independent for the first time?",
+    "category": "experience",
+    "adult": false
+  },
+  {
+    "id": 279,
+    "question": "How should we let each other know when a conversation is becoming too intense?",
+    "category": "trust",
+    "adult": false
+  },
+  {
+    "id": 280,
+    "question": "How would you want a partner to respond if you changed your mind during an intimate moment?",
+    "category": "intimacy",
+    "adult": true
+  },
+  {
+    "id": 281,
+    "question": "What kind of support helps when you are nervous about an upcoming event?",
+    "category": "emotion",
+    "adult": false
+  },
+  {
+    "id": 282,
+    "question": "What’s a popular thing you really dislike?",
+    "category": "favorites",
+    "adult": false
+  },
+  {
+    "id": 283,
+    "question": "How would you want a partner to support a major career or education change?",
+    "category": "future",
+    "adult": false
+  },
+  {
+    "id": 284,
+    "question": "What’s something you enjoy doing on your own even if you have a partner?",
+    "category": "habits",
+    "adult": false
+  },
+  {
+    "id": 285,
+    "question": "What does healthy privacy look like around phones, accounts and personal messages?",
+    "category": "trust",
+    "adult": false
+  },
+  {
+    "id": 286,
+    "question": "How would you like me to tell you that something you did hurt me?",
+    "category": "trust",
+    "adult": false
+  },
+  {
+    "id": 287,
+    "question": "What kind of vacation would you choose: relaxing, adventurous, exploring cities, or something else?",
+    "category": "favorites",
+    "adult": false
+  },
+  {
+    "id": 288,
+    "question": "What’s your favorite flower or plant, if you have one?",
+    "category": "favorites",
+    "adult": false
+  },
+  {
+    "id": 289,
+    "question": "How do you feel about separate versus shared finances in a long-term relationship?",
+    "category": "future",
+    "adult": false
+  },
+  {
+    "id": 290,
+    "question": "What makes you feel lonely even when someone is around?",
+    "category": "emotion",
+    "adult": false
+  },
+  {
+    "id": 291,
+    "question": "What tone of voice or texting style makes a serious conversation easier for you?",
+    "category": "trust",
+    "adult": false
+  },
+  {
+    "id": 292,
+    "question": "What’s your favorite way to spend quality time together?",
+    "category": "romance",
+    "adult": false
+  },
+  {
+    "id": 293,
+    "question": "What's something that helps you feel less self-conscious?",
+    "category": "emotion",
+    "adult": false
+  },
+  {
+    "id": 294,
+    "question": "How organized do you like your personal space to be?",
+    "category": "habits",
+    "adult": false
+  },
+  {
+    "id": 295,
+    "question": "What meal would you want me to learn how to cook for you?",
+    "category": "favorites",
+    "adult": false
+  },
+  {
+    "id": 296,
+    "question": "What’s an emotional need that you have learned to take more seriously?",
+    "category": "emotion",
+    "adult": false
+  },
+  {
+    "id": 297,
+    "question": "What’s the first thing you normally do after waking up?",
+    "category": "habits",
+    "adult": false
+  },
+  {
+    "id": 298,
+    "question": "What kinds of decisions should partners make together rather than individually?",
+    "category": "trust",
+    "adult": false
+  },
+  {
+    "id": 299,
+    "question": "What’s a personal rule you try to live by?",
+    "category": "habits",
+    "adult": false
+  },
+  {
+    "id": 300,
+    "question": "What’s the most meaningful gift someone has given you, and what made it special?",
+    "category": "experience",
+    "adult": false
+  },
+  {
+    "id": 301,
+    "question": "What’s your favorite kind of compliment that has nothing to do with appearance?",
+    "category": "favorites",
+    "adult": false
+  },
+  {
+    "id": 302,
+    "question": "What makes you feel really appreciated?",
+    "category": "emotion",
+    "adult": false
+  },
+  {
+    "id": 303,
+    "question": "How would you like us to share responsibility for birth control, if it ever matters for us?",
+    "category": "intimacy",
+    "adult": true
+  },
+  {
+    "id": 304,
+    "question": "What’s something about the way you were raised that affects your daily habits now?",
+    "category": "experience",
+    "adult": false
+  },
+  {
+    "id": 305,
+    "question": "What would you want us to do if our preferences for affection changed over time?",
+    "category": "intimacy",
+    "adult": true
+  },
+  {
+    "id": 306,
+    "question": "How much guidance do you like giving or receiving when you're getting physically close?",
+    "category": "intimacy",
+    "adult": true
+  },
+  {
+    "id": 307,
+    "question": "What are your love languages?",
+    "category": "trust",
+    "adult": false
+  },
+  {
+    "id": 308,
+    "question": "Would you rather celebrate little milestones or save celebrations for big ones?",
+    "category": "romance",
+    "adult": false
+  },
+  {
+    "id": 309,
+    "question": "What’s an emotional pattern you want to avoid bringing into a relationship?",
+    "category": "emotion",
+    "adult": false
+  },
+  {
+    "id": 310,
+    "question": "What kind of personal gift would feel too extravagant or uncomfortable to accept?",
+    "category": "favorites",
+    "adult": false
+  },
+  {
+    "id": 311,
+    "question": "What’s a belief or value you’d want a partner to respect?",
+    "category": "future",
+    "adult": false
+  },
+  {
+    "id": 312,
+    "question": "How do you like to discuss needs that are not currently being met?",
+    "category": "trust",
+    "adult": false
+  },
+  {
+    "id": 313,
+    "question": "How do you react when you feel embarrassed in front of someone you care about?",
+    "category": "emotion",
+    "adult": false
+  },
+  {
+    "id": 314,
+    "question": "What’s something you have always wanted to try?",
+    "category": "habits",
+    "adult": false
+  },
+  {
+    "id": 315,
+    "question": "If we agreed to be exclusive, how would you want us to handle someone flirting with either of us?",
+    "category": "trust",
+    "adult": false
+  },
+  {
+    "id": 316,
+    "question": "How much flirting do you like before you feel ready to be physically close?",
+    "category": "intimacy",
+    "adult": true
+  },
+  {
+    "id": 317,
+    "question": "How do you experience jealousy, and what helps you handle it in a healthy way?",
+    "category": "emotion",
+    "adult": false
+  },
+  {
+    "id": 318,
+    "question": "How do you feel about a partner sharing pictures of you without asking first?",
+    "category": "trust",
+    "adult": false
+  },
+  {
+    "id": 319,
+    "question": "What's something you wish people wouldn't joke about with you?",
+    "category": "emotion",
+    "adult": false
+  },
+  {
+    "id": 320,
+    "question": "What makes it difficult for you to fall asleep?",
+    "category": "habits",
+    "adult": false
+  },
+  {
+    "id": 321,
+    "question": "What’s your favorite drink?",
+    "category": "favorites",
+    "adult": false,
+    "priority": 1
+  },
+  {
+    "id": 322,
+    "question": "What do you find most attractive about me?",
+    "category": "romance",
+    "adult": false
+  },
+  {
+    "id": 323,
+    "question": "What sound helps you fall asleep, if any?",
+    "category": "favorites",
+    "adult": false
+  },
+  {
+    "id": 324,
+    "question": "What kind of clothing makes you feel most like yourself?",
+    "category": "favorites",
+    "adult": false
+  },
+  {
+    "id": 325,
+    "question": "What kind of pace of life do you want in five or ten years?",
+    "category": "future",
+    "adult": false
+  },
+  {
+    "id": 326,
+    "question": "Would you enjoy cooking meals together, or would you rather take turns?",
+    "category": "habits",
+    "adult": false,
+    "priority": 1
+  },
+  {
+    "id": 327,
+    "question": "How do you like to divide your free time between a partner, friends and yourself?",
+    "category": "habits",
+    "adult": false
+  },
+  {
+    "id": 328,
+    "question": "What’s a song that you would associate with us, and why?",
+    "category": "romance",
+    "adult": false
+  },
+  {
+    "id": 329,
+    "question": "What’s a mistake from your past that taught you a valuable lesson?",
+    "category": "experience",
+    "adult": false
+  },
+  {
+    "id": 330,
+    "question": "What kinds of surprises do you actually enjoy?",
+    "category": "favorites",
+    "adult": false
+  },
+  {
+    "id": 331,
+    "question": "What's your favorite movie of all time?",
+    "category": "favorites",
+    "adult": false,
+    "priority": 2
+  },
+  {
+    "id": 332,
+    "question": "What’s your approach to saving for a major purchase or emergency?",
+    "category": "future",
+    "adult": false
+  },
+  {
+    "id": 333,
+    "question": "What’s a moment between us that you would like to experience again?",
+    "category": "romance",
+    "adult": false
+  },
+  {
+    "id": 334,
+    "question": "What’s a difficult experience that helped you grow, if you feel comfortable sharing it?",
+    "category": "experience",
+    "adult": false
+  },
+  {
+    "id": 335,
+    "question": "How would you prefer to divide household responsibilities if we lived together?",
+    "category": "future",
+    "adult": false
+  },
+  {
+    "id": 336,
+    "question": "How do you handle different sleeping schedules with someone you are close to?",
+    "category": "habits",
+    "adult": false
+  },
+  {
+    "id": 337,
+    "question": "Do you want children in the future, and what factors influence that decision?",
+    "category": "future",
+    "adult": false
+  },
+  {
+    "id": 338,
+    "question": "What’s a mistake you tend to make when you are under pressure?",
+    "category": "habits",
+    "adult": false
+  },
+  {
+    "id": 339,
+    "question": "What would make you feel that the life you built with someone was fulfilling?",
+    "category": "future",
+    "adult": false
+  },
+  {
+    "id": 340,
+    "question": "How would you like a partner to ask about trying something new intimately?",
+    "category": "intimacy",
+    "adult": true
+  },
+  {
+    "id": 341,
+    "question": "When you're upset, do you prefer comfort, advice or space?",
+    "category": "emotion",
+    "adult": false
+  },
+  {
+    "id": 342,
+    "question": "What’s a personal milestone you wish more people had recognized?",
+    "category": "experience",
+    "adult": false
+  },
+  {
+    "id": 343,
+    "question": "How would you want to spend special occasions when we can't be in the same place?",
+    "category": "future",
+    "adult": false
+  },
+  {
+    "id": 344,
+    "question": "What kind of gift would you actually use and enjoy?",
+    "category": "favorites",
+    "adult": false
+  },
+  {
+    "id": 345,
+    "question": "How do you feel about using phones when we're eating together?",
+    "category": "future",
+    "adult": false
+  },
+  {
+    "id": 346,
+    "question": "How important is emotional closeness before getting physically close for you?",
+    "category": "intimacy",
+    "adult": true
+  },
+  {
+    "id": 347,
+    "question": "What’s your preference when a partner reads a message but cannot respond immediately?",
+    "category": "trust",
+    "adult": false
+  },
+  {
+    "id": 348,
+    "question": "What’s a personal dream you would want to pursue even if your partner did not share it?",
+    "category": "future",
+    "adult": false
+  },
+  {
+    "id": 349,
+    "question": "What’s your favorite season and why?",
+    "category": "favorites",
+    "adult": false
+  },
+  {
+    "id": 350,
+    "question": "Do you usually like to make the first move or have your partner make it?",
+    "category": "intimacy",
+    "adult": true
+  },
+  {
+    "id": 351,
+    "question": "What kind of criticism helps you improve instead of discouraging you?",
+    "category": "habits",
+    "adult": false
+  },
+  {
+    "id": 352,
+    "question": "Do you prefer going out or staying home with someone?",
+    "category": "habits",
+    "adult": false
+  },
+  {
+    "id": 353,
+    "question": "What personal trait are you most proud of?",
+    "category": "habits",
+    "adult": false
+  },
+  {
+    "id": 354,
+    "question": "If we became a couple, how would you want to celebrate anniversaries while apart?",
+    "category": "romance",
+    "adult": false
+  },
+  {
+    "id": 355,
+    "question": "What financial habits would be important for a partner to understand about you?",
+    "category": "future",
+    "adult": false
+  },
+  {
+    "id": 356,
+    "question": "What would you want to accomplish individually before making a major shared commitment?",
+    "category": "future",
+    "adult": false
+  },
+  {
+    "id": 357,
+    "question": "How would you enjoy making a normal evening feel special without spending money?",
+    "category": "romance",
+    "adult": false
+  },
+  {
+    "id": 358,
+    "question": "What does it feel like for you when someone truly listens?",
+    "category": "emotion",
+    "adult": false
+  },
+  {
+    "id": 359,
+    "question": "How would you tell me if the distance started feeling too difficult for you?",
+    "category": "trust",
+    "adult": false
+  },
+  {
+    "id": 360,
+    "question": "What situations bring out your competitive side?",
+    "category": "habits",
+    "adult": false
+  },
+  {
+    "id": 361,
+    "question": "How should we talk about differences in sexual desire without making either person feel inadequate?",
+    "category": "intimacy",
+    "adult": true
+  },
+  {
+    "id": 362,
+    "question": "What’s a family recipe or meal you remember growing up with?",
+    "category": "experience",
+    "adult": false
+  },
+  {
+    "id": 363,
+    "question": "What’s your favorite dessert that you would choose for a special occasion?",
+    "category": "favorites",
+    "adult": false
+  },
+  {
+    "id": 364,
+    "question": "How often do you like to have a completely unplanned day?",
+    "category": "habits",
+    "adult": false
+  },
+  {
+    "id": 365,
+    "question": "What's something you think two people should figure out before moving in together?",
+    "category": "future",
+    "adult": false,
+    "priority": 1
+  }
+]

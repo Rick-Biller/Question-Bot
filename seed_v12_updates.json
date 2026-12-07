@@ -1,0 +1,530 @@
+[
+  {
+    "before": {
+      "id": 6,
+      "question": "What would you be willing to give up to reach a big goal together?",
+      "category": "future",
+      "adult": false
+    },
+    "after": {
+      "id": 6,
+      "question": "If things work out between us, what would you realistically be willing to change to close the distance?",
+      "category": "future",
+      "adult": false
+    }
+  },
+  {
+    "before": {
+      "id": 16,
+      "question": "How much of our relationship should be shared with friends or family?",
+      "category": "trust",
+      "adult": false
+    },
+    "after": {
+      "id": 16,
+      "question": "If we started dating, when would you feel comfortable telling friends or family about us?",
+      "category": "trust",
+      "adult": false
+    }
+  },
+  {
+    "before": {
+      "id": 20,
+      "question": "What do you do for work or school, if you're comfortable sharing?",
+      "category": "habits",
+      "adult": false,
+      "priority": 1
+    },
+    "after": {
+      "id": 20,
+      "question": "When we're on a call, do you prefer having something planned or just seeing what we end up doing?",
+      "category": "habits",
+      "adult": false,
+      "priority": 0
+    }
+  },
+  {
+    "before": {
+      "id": 29,
+      "question": "How do you feel about partners borrowing each other's stuff without asking?",
+      "category": "trust",
+      "adult": false
+    },
+    "after": {
+      "id": 29,
+      "question": "What would you consider too much checking up on each other online?",
+      "category": "trust",
+      "adult": false
+    }
+  },
+  {
+    "before": {
+      "id": 53,
+      "question": "What kind of playful competition or shared challenge would you enjoy as a couple?",
+      "category": "romance",
+      "adult": false
+    },
+    "after": {
+      "id": 53,
+      "question": "What's something new you'd want us to try together online?",
+      "category": "romance",
+      "adult": false
+    }
+  },
+  {
+    "before": {
+      "id": 67,
+      "question": "What’s a romantic trip you would love to take with me?",
+      "category": "romance",
+      "adult": false
+    },
+    "after": {
+      "id": 67,
+      "question": "If we could spend a weekend anywhere together, where would you want to go?",
+      "category": "romance",
+      "adult": false
+    }
+  },
+  {
+    "before": {
+      "id": 82,
+      "question": "What’s something you’d like us to be able to do together a few years from now?",
+      "category": "future",
+      "adult": false
+    },
+    "after": {
+      "id": 82,
+      "question": "If things work out, where would you hope we are a year from now?",
+      "category": "future",
+      "adult": false
+    }
+  },
+  {
+    "before": {
+      "id": 92,
+      "question": "What would make you feel included when we are spending time with other people?",
+      "category": "romance",
+      "adult": false
+    },
+    "after": {
+      "id": 92,
+      "question": "When we're in a group call or game together, what makes you feel included?",
+      "category": "romance",
+      "adult": false
+    }
+  },
+  {
+    "before": {
+      "id": 109,
+      "question": "What’s your idea of a perfect date together?",
+      "category": "romance",
+      "adult": false
+    },
+    "after": {
+      "id": 109,
+      "question": "What would your ideal first in-person date with me look like?",
+      "category": "romance",
+      "adult": false
+    }
+  },
+  {
+    "before": {
+      "id": 110,
+      "question": "What type of spontaneous invitation from me would you enjoy most?",
+      "category": "romance",
+      "adult": false
+    },
+    "after": {
+      "id": 110,
+      "question": "What's a spontaneous virtual date you'd actually say yes to?",
+      "category": "romance",
+      "adult": false
+    }
+  },
+  {
+    "before": {
+      "id": 124,
+      "question": "What does a comfortable pace for developing getting physically close mean to you?",
+      "category": "intimacy",
+      "adult": true
+    },
+    "after": {
+      "id": 124,
+      "question": "If we met in person, how slowly or quickly would you want to get physically close?",
+      "category": "intimacy",
+      "adult": true
+    }
+  },
+  {
+    "before": {
+      "id": 138,
+      "question": "How do you feel about kissing as part of an everyday routine?",
+      "category": "intimacy",
+      "adult": true
+    },
+    "after": {
+      "id": 138,
+      "question": "What's the first kind of physical affection you'd feel comfortable with when we meet?",
+      "category": "intimacy",
+      "adult": true
+    }
+  },
+  {
+    "before": {
+      "id": 159,
+      "question": "Would you want to have a room or space of your own if we lived together?",
+      "category": "future",
+      "adult": false
+    },
+    "after": {
+      "id": 159,
+      "question": "If we ever visited each other, would you prefer having your own place to stay or sharing a space when we're both ready?",
+      "category": "future",
+      "adult": false
+    }
+  },
+  {
+    "before": {
+      "id": 167,
+      "question": "How often do you like talking to your partner?",
+      "category": "trust",
+      "adult": false
+    },
+    "after": {
+      "id": 167,
+      "question": "If we dated long-distance, how much texting and calling would feel right to you?",
+      "category": "trust",
+      "adult": false,
+      "priority": 1
+    }
+  },
+  {
+    "before": {
+      "id": 169,
+      "question": "Would you prefer a big wedding, something small, or no wedding at all?",
+      "category": "future",
+      "adult": false
+    },
+    "after": {
+      "id": 169,
+      "question": "Would you want a long-distance relationship to have a rough plan for eventually living closer?",
+      "category": "future",
+      "adult": false
+    }
+  },
+  {
+    "before": {
+      "id": 171,
+      "question": "What’s a non-romantic activity that out of nowhere makes you feel closer to a partner?",
+      "category": "romance",
+      "adult": false
+    },
+    "after": {
+      "id": 171,
+      "question": "What's an ordinary thing we could do on a call that would make you feel closer to me?",
+      "category": "romance",
+      "adult": false
+    }
+  },
+  {
+    "before": {
+      "id": 172,
+      "question": "What kind of social life would you want us to have as we get older?",
+      "category": "future",
+      "adult": false
+    },
+    "after": {
+      "id": 172,
+      "question": "If we dated, how would you want to get to know each other's friends from a distance?",
+      "category": "future",
+      "adult": false
+    }
+  },
+  {
+    "before": {
+      "id": 178,
+      "question": "What time zone are you in?",
+      "category": "habits",
+      "adult": false,
+      "priority": 1
+    },
+    "after": {
+      "id": 178,
+      "question": "Do you like keeping a regular time for calls or deciding day by day?",
+      "category": "habits",
+      "adult": false,
+      "priority": 0
+    }
+  },
+  {
+    "before": {
+      "id": 179,
+      "question": "What would make a simple walk together feel romantic to you?",
+      "category": "romance",
+      "adult": false
+    },
+    "after": {
+      "id": 179,
+      "question": "What's something simple you'd love to do with me when we're finally in the same place?",
+      "category": "romance",
+      "adult": false
+    }
+  },
+  {
+    "before": {
+      "id": 182,
+      "question": "What’s your ideal way to reconnect after we have spent several days apart?",
+      "category": "romance",
+      "adult": false
+    },
+    "after": {
+      "id": 182,
+      "question": "If we couldn't talk for a few days, how would you want us to reconnect?",
+      "category": "romance",
+      "adult": false
+    }
+  },
+  {
+    "before": {
+      "id": 185,
+      "question": "How do you feel about matching accessories, avatars or other things that represent a couple?",
+      "category": "romance",
+      "adult": false
+    },
+    "after": {
+      "id": 185,
+      "question": "How would you feel about matching profile pictures or avatars if we started dating?",
+      "category": "romance",
+      "adult": false
+    }
+  },
+  {
+    "before": {
+      "id": 187,
+      "question": "What would a meaningful first visit or reunion look like to you if we were apart?",
+      "category": "romance",
+      "adult": false
+    },
+    "after": {
+      "id": 187,
+      "question": "What would help you feel comfortable and safe meeting me in person for the first time?",
+      "category": "romance",
+      "adult": false,
+      "priority": 1
+    }
+  },
+  {
+    "before": {
+      "id": 201,
+      "question": "What languages do you speak?",
+      "category": "habits",
+      "adult": false,
+      "priority": 1
+    },
+    "after": {
+      "id": 201,
+      "question": "Are video calls something you enjoy, or do you feel more comfortable with voice calls?",
+      "category": "habits",
+      "adult": false,
+      "priority": 0
+    }
+  },
+  {
+    "before": {
+      "id": 203,
+      "question": "Do you enjoy sitting quietly together without needing to talk?",
+      "category": "romance",
+      "adult": false
+    },
+    "after": {
+      "id": 203,
+      "question": "Do you enjoy being on a quiet call without feeling like we need to keep talking?",
+      "category": "romance",
+      "adult": false
+    }
+  },
+  {
+    "before": {
+      "id": 218,
+      "question": "How important is having a similar work schedule if we live together?",
+      "category": "future",
+      "adult": false
+    },
+    "after": {
+      "id": 218,
+      "question": "How often would you realistically want to visit each other if we were dating?",
+      "category": "future",
+      "adult": false
+    }
+  },
+  {
+    "before": {
+      "id": 229,
+      "question": "How do you feel about taking trips separately as well as together?",
+      "category": "future",
+      "adult": false
+    },
+    "after": {
+      "id": 229,
+      "question": "How would you want to split the travel costs for visits, if we both felt ready to meet?",
+      "category": "future",
+      "adult": false
+    }
+  },
+  {
+    "before": {
+      "id": 232,
+      "question": "How should we handle problems that involve both our relationship and our friends?",
+      "category": "trust",
+      "adult": false
+    },
+    "after": {
+      "id": 232,
+      "question": "If a friend was doubtful about us dating long-distance, how would you handle that?",
+      "category": "trust",
+      "adult": false
+    }
+  },
+  {
+    "before": {
+      "id": 243,
+      "question": "How would you approach a situation where a partner needs to relocate for an opportunity?",
+      "category": "future",
+      "adult": false
+    },
+    "after": {
+      "id": 243,
+      "question": "If neither of us could move for a few years, would long-distance still be something you'd want?",
+      "category": "future",
+      "adult": false
+    }
+  },
+  {
+    "before": {
+      "id": 260,
+      "question": "How would you approach helping a partner who is unable to work for a period of time?",
+      "category": "future",
+      "adult": false
+    },
+    "after": {
+      "id": 260,
+      "question": "What might make it difficult for you to travel for visits?",
+      "category": "future",
+      "adult": false
+    }
+  },
+  {
+    "before": {
+      "id": 275,
+      "question": "What would be your preferred timeline or conditions for living together?",
+      "category": "future",
+      "adult": false
+    },
+    "after": {
+      "id": 275,
+      "question": "What would need to happen before you'd seriously consider living closer to each other?",
+      "category": "future",
+      "adult": false
+    }
+  },
+  {
+    "before": {
+      "id": 315,
+      "question": "How should we handle someone outside the relationship expressing romantic interest in either of us?",
+      "category": "trust",
+      "adult": false
+    },
+    "after": {
+      "id": 315,
+      "question": "If we agreed to be exclusive, how would you want us to handle someone flirting with either of us online?",
+      "category": "trust",
+      "adult": false
+    }
+  },
+  {
+    "before": {
+      "id": 326,
+      "question": "What makes a night of sleeping together or on a call comfortable for you?",
+      "category": "habits",
+      "adult": false
+    },
+    "after": {
+      "id": 326,
+      "question": "Do you like falling asleep on calls, or would you rather end the call before sleeping?",
+      "category": "habits",
+      "adult": false,
+      "priority": 1
+    }
+  },
+  {
+    "before": {
+      "id": 343,
+      "question": "How should we handle holidays if our families or traditions had different expectations?",
+      "category": "future",
+      "adult": false
+    },
+    "after": {
+      "id": 343,
+      "question": "How would you want to spend special occasions when we can't be in the same place?",
+      "category": "future",
+      "adult": false
+    }
+  },
+  {
+    "before": {
+      "id": 345,
+      "question": "What kind of boundary around social media use would make shared time feel more meaningful to you?",
+      "category": "future",
+      "adult": false
+    },
+    "after": {
+      "id": 345,
+      "question": "What online habits would make you feel like a partner was giving you their full attention?",
+      "category": "future",
+      "adult": false
+    }
+  },
+  {
+    "before": {
+      "id": 354,
+      "question": "How would you like to celebrate a relationship anniversary?",
+      "category": "romance",
+      "adult": false
+    },
+    "after": {
+      "id": 354,
+      "question": "If we became a couple, how would you want to celebrate anniversaries while apart?",
+      "category": "romance",
+      "adult": false
+    }
+  },
+  {
+    "before": {
+      "id": 359,
+      "question": "What signs would tell you that a relationship needs outside support or a serious change?",
+      "category": "trust",
+      "adult": false
+    },
+    "after": {
+      "id": 359,
+      "question": "How would you tell me if the distance started feeling too difficult for you?",
+      "category": "trust",
+      "adult": false
+    }
+  },
+  {
+    "before": {
+      "id": 365,
+      "question": "What would help a long-distance relationship work for you if we lived far apart?",
+      "category": "future",
+      "adult": false
+    },
+    "after": {
+      "id": 365,
+      "question": "What would make you feel ready to give a long-distance relationship a real chance?",
+      "category": "future",
+      "adult": false,
+      "priority": 1
+    }
+  }
+]

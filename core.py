@@ -1,0 +1,299 @@
+from __future__ import annotations
+import json, random, re, sqlite3, os, unicodedata
+from pathlib import Path
+from datetime import datetime, timedelta, date, time, timezone
+from zoneinfo import ZoneInfo
+from collections import Counter
+from copy import deepcopy
+CATEGORIES=('favorites','habits','experience','emotion','trust','romance','intimacy','future')
+PERMISSIONS=('dashboard','questions','add','edit','delete','recycle','post','schedule','appearance','mentions','channels','logs','import','export','permissions','skip_settings','skip_logs','balance')
+SKIP_MODES=('one','both','vote')
+DEFAULT_WEIGHTS={c:5 for c in CATEGORIES}
+SEED=Path(__file__).with_name('questions.json')
+
+def normalized(s):
+    return ' '.join(re.findall(r'\w+',unicodedata.normalize('NFKC',s).casefold().replace('’',"'").replace("'",'')))
+def fresh():
+    return {'questions':{str(q['id']):dict(q,used=False,enabled=True,deleted=False) for q in json.loads(SEED.read_text())},'posts':{},'replies':{},'declines':{},'skip_events':[],'skip_share':{},'collections':{},'collection_share':{},'postponed':{},'consent':{},'share':{},'grants':{},'logs':[], 'settings':{'skip_mode':'one','weights':dict(DEFAULT_WEIGHTS),'days':30,'per_day':1,'time':'00:01','zone':'America/New_York','channel':0,'notify':0,'log_channel':0,'title':'💙 Question of the Day','color':'3478F6','mode':'embed','users':[],'roles':[]},'schedule':{'status':'stopped','remaining':0,'due':None,'sent':0,'counts':{},'last':None},'pending':None,'notice':None}
+
+class Store:
+    """Single worker; SQLite on durable volume or PostgreSQL with a session advisory lock."""
+    def __init__(self, path='state.sqlite3', url=None):
+        self.pg=bool(url)
+        if self.pg:
+            import psycopg
+            self.db=psycopg.connect(url,autocommit=True)
+            if not self.db.execute('SELECT pg_try_advisory_lock(728410625)').fetchone()[0]:raise RuntimeError('Another bot worker owns this database')
+        else:
+            Path(path).parent.mkdir(parents=True,exist_ok=True)
+            self.db=sqlite3.connect(path,isolation_level=None)
+            self.db.execute('PRAGMA journal_mode=WAL')
+        self.db.execute('CREATE TABLE IF NOT EXISTS gtk_state (id INTEGER PRIMARY KEY, payload TEXT NOT NULL)')
+        row=self.db.execute('SELECT payload FROM gtk_state WHERE id=1').fetchone()
+        self.state=json.loads(row[0]) if row else fresh()
+        changed=migrate(self.state)
+        if not row or changed:self.save()
+    def save(self):
+        p='%s' if self.pg else '?'
+        self.db.execute(f'INSERT INTO gtk_state (id,payload) VALUES (1,{p}) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload',(json.dumps(self.state,ensure_ascii=False),))
+    def close(self):self.db.close()
+
+def migrate(s):
+    """Apply versioned seed changes without overwriting custom edits or post snapshots."""
+    changed=False
+    if 'declines' not in s:s['declines']={};changed=True
+    for key,default in [('skip_events',[]),('skip_share',{}),('collections',{}),('collection_share',{}),('postponed',{})]:
+        if key not in s:s[key]=default;changed=True
+    if 'skip_mode' not in s['settings']:s['settings']['skip_mode']='one';changed=True
+    if 'weights' not in s['settings']:s['settings']['weights']=dict(DEFAULT_WEIGHTS);changed=True
+    if not s.get('pending'):
+        for revision in (11,12,13):
+            if s.get('seed_revision',0)>=revision:continue
+            for entry in json.loads(SEED.with_name(f'seed_v{revision}_updates.json').read_text()):
+                before,after=entry['before'],entry['after'];q=s['questions'].get(str(before['id']))
+                if not q or q['deleted'] or any(q.get(k)!=v for k,v in before.items()):continue
+                historical=q['used'] or any(p['qid']==q['id'] for p in s['posts'].values())
+                if historical:
+                    # Retire known-information prompts even if previously recycled; leave snapshots untouched.
+                    if revision==12 and q['id'] in (20,178,201):q['enabled']=False
+                    if revision==13 and q['id'] in (29,110,178,326,365):q['enabled']=False
+                    # v1.3 wording-only edits may update future posts, never historical snapshots.
+                    if revision!=13 or q['id'] in (29,110,178,326,365):continue
+                if any(x['id']!=q['id'] and normalized(x['question'])==normalized(after['question']) for x in s['questions'].values()):continue
+                q.update(after)
+            s['seed_revision']=revision;changed=True
+    return changed
+
+def decline(s,post,user,channel):
+    p,u=str(post),str(user)
+    if p not in s['posts'] or s['posts'][p]['channel']!=str(channel):return False
+    s['declines'].setdefault(p,{})[u]=True
+    return True
+
+def skip_event(s,post,user,action):
+    s['skip_events'].append({'post':str(post),'user':str(user),'action':action,'at':datetime.now(timezone.utc).isoformat(),'shared':bool(s['skip_share'].get(str(user)))})
+
+def request_replacement(s,post,user,channel,participants=None,action='uncomfortable'):
+    """Record a reason-free action, enforce per-post policy, queue once."""
+    pid,uid=str(post),str(user)
+    people={str(x) for x in participants} if participants is not None else None
+    p=s['posts'].get(pid)
+    if not p or p['channel']!=str(channel) or (people is not None and uid not in people):return 'invalid'
+    mode=p.get('skip_mode','one')
+    if action not in ('uncomfortable','skip','keep') or (action!='uncomfortable' and mode!='vote'):return 'invalid'
+    if action=='uncomfortable':
+        if not is_declined(s,pid,uid):skip_event(s,pid,uid,action)
+        decline(s,pid,uid,channel)
+    if p.get('replaced_by'):return 'replaced'
+    if p.get('replacement_requested'):return 'queued'
+    if mode=='vote':
+        votes=p.setdefault('skip_votes',{})
+        choice='keep' if action=='keep' else 'skip'
+        if votes.get(uid)!=choice and action!='uncomfortable':skip_event(s,pid,uid,'vote_'+choice)
+        votes[uid]=choice
+        if not people or not all(votes.get(u)=='skip' for u in people):return 'waiting'
+    elif mode=='both':
+        if not people or not all(is_declined(s,pid,u) for u in people):return 'waiting'
+    if not choose_replacement(s,pid):return 'exhausted'
+    p['replacement_requested']=True
+    return 'queued'
+
+def undo_skip(s,post,user):
+    pid,uid=str(post),str(user);p=s['posts'].get(pid,{})
+    changed=clear_decline(s,pid,uid)
+    if not p.get('replacement_requested') and not p.get('replaced_by'):
+        changed=(p.get('skip_votes',{}).pop(uid,None) is not None) or changed
+    if changed:skip_event(s,pid,uid,'undo')
+    return changed
+
+def skip_history(s,viewer,query='',user='',action='all'):
+    """Never disclose another person's identity without explicit sharing at action time and now."""
+    viewer=str(viewer);query=query.casefold();user=str(user)
+    rows=[]
+    for e in reversed(s['skip_events']):
+        if e['user']!=viewer and not (e.get('shared') and s['skip_share'].get(e['user'])):continue
+        p=s['posts'].get(e['post'])
+        if not p or (user and e['user']!=user) or (action!='all' and e['action']!=action):continue
+        if query and query not in p['question'].casefold() and query!=str(p['qid']) and query!=e['post']:continue
+        rows.append({**e,'question':p['question'],'qid':p['qid'],'channel':p['channel'],'replacement':p.get('replaced_by'),'mode':p.get('skip_mode','one')})
+    return rows
+
+def choose_replacement(s,post,rng=random):
+    p=s['posts'][str(post)]
+    pool=[q for q in available(s) if q['id']!=p['qid']]
+    if not pool:return None
+    same=[q for q in pool if q['category']==p['category']]
+    if same:pool=same
+    else:
+        counts=s['schedule']['counts'];weights=s['settings'].get('weights',DEFAULT_WEIGHTS);lowest=min(counts.get(q['category'],0)/weights[q['category']] for q in pool)
+        pool=[q for q in pool if counts.get(q['category'],0)/weights[q['category']]==lowest]
+    priority=max(q.get('priority',0) for q in pool)
+    return rng.choice([q for q in pool if q.get('priority',0)==priority])
+
+def next_replacement(s):
+    return next((k for k,p in s['posts'].items() if p.get('replacement_requested') and not p.get('replaced_by')),None)
+
+def is_declined(s,post,user):return bool(s.get('declines',{}).get(str(post),{}).get(str(user)))
+
+def clear_decline(s,post,user):
+    p,u=str(post),str(user);rows=s['declines'].get(p,{})
+    existed=rows.pop(u,None) is not None
+    if not rows:s['declines'].pop(p,None)
+    return existed
+
+def log(s,actor,action):
+    s['logs'].append({'at':datetime.now(timezone.utc).isoformat(),'actor':str(actor),'action':action})
+    s['logs']=s['logs'][-1000:]
+def available(s,adult=True,now=None):
+    now=now or datetime.now(timezone.utc)
+    weights=s.get('settings',{}).get('weights',DEFAULT_WEIGHTS)
+    held=s.get('postponed',{})
+    def ready(q):
+        hold=held.get(str(q['id']))
+        if hold is not None:
+            until=hold.get('until')
+            if not until or datetime.fromisoformat(until)>now:return False
+            # Do not repost before the original's replacement is resolved.
+            if s['posts'].get(hold['post'],{}).get('replacement_requested'):return False
+            return True
+        return not q['used']
+    return [q for q in s['questions'].values() if q['enabled'] and not q['deleted'] and weights[q['category']]>0 and ready(q) and (adult or not q['adult'])]
+def choose(s,adult=True,scheduled=True,rng=random):
+    pool=available(s,adult)
+    if not pool:return None
+    if not scheduled:return rng.choice(pool)
+    sc=s['schedule']; counts=sc['counts']; groups={c:[q for q in pool if q['category']==c] for c in CATEGORIES}
+    # Least-served available category; ties random, avoid consecutive same where possible.
+    cats=[c for c,qs in groups.items() if qs]; weights=s['settings'].get('weights',DEFAULT_WEIGHTS);low=min(counts.get(c,0)/weights[c] for c in cats)
+    choices=[c for c in cats if counts.get(c,0)/weights[c]==low]
+    if len(choices)>1 and sc['last'] in choices:choices.remove(sc['last'])
+    selected=groups[rng.choice(choices)]
+    priority=max(q.get('priority',0) for q in selected)
+    return rng.choice([q for q in selected if q.get('priority',0)==priority])
+def add(s,text,category,adult=False):
+    text=text.strip()
+    if not 5<=len(text)<=500 or category not in CATEGORIES:raise ValueError('Question must be 5–500 characters and use a valid category')
+    if any(normalized(q['question'])==normalized(text) for q in s['questions'].values()):raise ValueError('Duplicate question (including deleted history)')
+    i=max(map(int,s['questions']),default=0)+1
+    s['questions'][str(i)]={'id':i,'question':text,'category':category,'adult':bool(adult or category=='intimacy'),'enabled':True,'used':False,'deleted':False};return i
+
+def edit(s,i,text,cat,adult):
+    q=s['questions'][str(i)]; text=text.strip()
+    if q['deleted'] or not 5<=len(text)<=500 or cat not in CATEGORIES:raise ValueError('Invalid question')
+    if any(x['id']!=q['id'] and normalized(x['question'])==normalized(text) for x in s['questions'].values()):raise ValueError('Duplicate question')
+    q.update(question=text,category=cat,adult=bool(adult or cat=='intimacy'),priority=0)
+def next_due(settings,now):
+    local=now.astimezone(ZoneInfo(settings['zone'])); at=time.fromisoformat(settings['time']); d=local.date()
+    if local.time().replace(tzinfo=None)>=at:d+=timedelta(days=1)
+    return d.isoformat()
+def due_now(s,now):
+    sc=s['schedule']; cfg=s['settings']; local=now.astimezone(ZoneInfo(cfg['zone']))
+    return sc['status']=='active' and sc['remaining']>0 and bool(sc['due']) and (local.date()>date.fromisoformat(sc['due']) or (local.date()==date.fromisoformat(sc['due']) and local.time().replace(tzinfo=None)>=time.fromisoformat(cfg['time'])))
+def start(s,days,now):
+    if not 1<=days<=3650:raise ValueError('Days must be 1–3650')
+    s['schedule']={'status':'active','remaining':days,'due':next_due(s['settings'],now),'sent':0,'counts':{},'last':None};s['notice']=None
+
+def commit_post(s,pending,message_id):
+    q=s['questions'][str(pending['qid'])]; q['used']=True;s['postponed'].pop(str(q['id']),None)
+    s['posts'][str(message_id)]={**pending,'message':str(message_id)}
+    if pending.get('replacement_for'):
+        original=s['posts'][str(pending['replacement_for'])]
+        original['replaced_by']=str(message_id);original.pop('replacement_requested',None)
+    if pending['scheduled']:
+        sc=s['schedule']; c=pending['category']; sc['counts'][c]=sc['counts'].get(c,0)+1;sc['last']=c;sc['sent']+=1
+        if sc['sent']>=pending['per_day']:
+            sc['sent']=0;sc['remaining']-=1;sc['due']=(date.fromisoformat(sc['due'])+timedelta(days=1)).isoformat()
+            if sc['remaining']<=0:sc['status']='completed';s['notice']='Schedule complete. Open /menu → Schedule → Extend to continue.'
+    s['pending']=None
+
+def add_reply(s,mid,post,user,channel):
+    if str(post) not in s['posts'] or not s['consent'].get(str(user)):return False
+    if s['posts'][str(post)]['channel']!=str(channel):return False
+    s['replies'][str(mid)]={'post':str(post),'user':str(user),'channel':str(channel),'message':str(mid)};clear_decline(s,post,user);return True
+
+def revoke(s,user):
+    u=str(user);s['consent'].pop(u,None);s['share'].pop(u,None);s['skip_share'].pop(u,None)
+    s['skip_events']=[e for e in s['skip_events'] if e['user']!=u]
+    for p in s['posts'].values():p.get('skip_votes',{}).pop(u,None)
+    removed=[k for k,v in s['replies'].items() if v['user']==u]
+    for mid in removed:remove_bookmarks_for_message(s,mid)
+    s['replies']={k:v for k,v in s['replies'].items() if v['user']!=u}
+    for p in list(s['declines']):clear_decline(s,p,u)
+    s['collections'].pop(u,None);s['collection_share'].pop(u,None)
+
+def visible_replies(s,user,post=None):
+    u=str(user)
+    if not s['consent'].get(u):return []
+    return [r for r in s['replies'].values() if (post is None or r['post']==str(post)) and (r['user']==u or s['share'].get(r['user']))]
+
+
+def set_weights(s,values):
+    if set(values)!=set(CATEGORIES) or any(type(x)!=int or not 0<=x<=10 for x in values.values()) or not any(values.values()):raise ValueError('Use eight weights from 0 to 10; at least one must be positive')
+    s['settings']['weights']=dict(values)
+    # A new allocation period avoids a backlog of categories after a weight change.
+    s['schedule']['counts']={};s['schedule']['last']=None
+
+def postpone(s,post,user,channel,participants,days,now):
+    pid,uid=str(post),str(user);p=s['posts'].get(pid)
+    if days not in (1,7,14,30,None) or uid not in {str(x) for x in participants} or not p or p['channel']!=str(channel):return 'invalid'
+    q=s['questions'].get(str(p['qid']))
+    if not q or not q['used'] or not q['enabled'] or q['deleted'] or p.get('replaced_by') or p.get('replacement_requested') or p.get('postponed') or s.get('pending'):return 'unavailable'
+    # Stale posts must not postpone a later recycled occurrence.
+    if next((k for k,x in reversed(list(s['posts'].items())) if x['qid']==p['qid']),None)!=pid:return 'unavailable'
+    if not choose_replacement(s,pid):return 'exhausted'
+    until=(now+timedelta(days=days)).isoformat() if days else None
+    s['postponed'][str(p['qid'])]={'post':pid,'until':until}
+    p['postponed']=True;p['replacement_requested']=True
+    return 'queued'
+
+def recycle_question(s,q):
+    if s.get('postponed',{}).get(str(q['id']),{}).get('post') in [k for k,p in s['posts'].items() if p.get('replacement_requested')]:return False
+    s['postponed'].pop(str(q['id']),None);q['used']=False;return True
+
+def collection_access(s,viewer,target,owner,participants):
+    viewer,target,owner=str(viewer),str(target),str(owner);people={str(x) for x in participants}
+    return target in people and (viewer==target or (viewer==owner and bool(s['collection_share'].get(target))))
+
+def bookmark(s,user,post,kind,reply=None):
+    u,p=str(user),str(post)
+    if p not in s['posts'] or kind not in ('remember','favorite'):raise ValueError('Unknown question or collection')
+    if reply is not None:
+        r=s['replies'].get(str(reply))
+        if not r or r['post']!=p or not s['consent'].get(r['user']) or (r['user']!=u and not s['share'].get(r['user'])):raise ValueError('Choose an available shared reply from answer history')
+    key=kind+':'+p+':'+str(reply or '')
+    s['collections'].setdefault(u,{})[key]={'kind':kind,'post':p,'reply':str(reply) if reply is not None else None}
+    return key
+
+def collection_rows(s,viewer,target,owner,participants,kind='all',query=''):
+    if not collection_access(s,viewer,target,owner,participants):raise ValueError('Private collection; owner access requires the saver to opt in')
+    out=[]
+    for key,r in reversed(list(s['collections'].get(str(target),{}).items())):
+        p=s['posts'].get(r['post'])
+        if not p or (kind!='all' and kind!=r['kind']) or (query.casefold() not in p['question'].casefold() and query!=str(p['qid'])):continue
+        reply=s['replies'].get(r['reply']) if r['reply'] else None
+        if r['reply'] and (not reply or not s['consent'].get(reply['user']) or (reply['user']!=str(viewer) and not s['share'].get(reply['user']))):continue
+        out.append({**r,'key':key,'question':p['question'],'qid':p['qid'],'channel':p['channel'],'message':r['post'],'reply_record':reply})
+    return out
+
+def revisit(s,user,kind='all',query=''):
+    u=str(user);answered={r['post'] for r in s['replies'].values() if r['user']==u};out=[]
+    for pid,p in reversed(list(s['posts'].items())):
+        flags=[]
+        if pid in answered:flags.append('answered')
+        else:flags.append('unanswered' if s['consent'].get(u) else 'unknown')
+        if is_declined(s,pid,u):flags.append('uncomfortable')
+        if p.get('replaced_by'):flags.append('replaced')
+        if p.get('postponed'):flags.append('postponed')
+        if kind!='all' and kind not in flags:continue
+        if query.casefold() not in p['question'].casefold() and query!=str(p['qid']):continue
+        out.append({**p,'flags':flags})
+    return out
+
+def progress(s,user):
+    rows=revisit(s,user);unique={p['qid'] for p in rows}
+    return {'posted':len(rows),'unique':len(unique),'available':len(available(s)),'remaining_days':s['schedule']['remaining'],'answered':sum('answered' in p['flags'] for p in rows),'unanswered':sum('unanswered' in p['flags'] for p in rows),'unknown':sum('unknown' in p['flags'] for p in rows),'replaced':sum('replaced' in p['flags'] for p in rows),'postponed':sum('postponed' in p['flags'] for p in rows),'favorites':sum(r['kind']=='favorite' for r in s['collections'].get(str(user),{}).values())}
+
+def remove_bookmarks_for_message(s,mid):
+    mid=str(mid)
+    for u,rows in s['collections'].items():
+        s['collections'][u]={k:r for k,r in rows.items() if mid not in (r['post'],r['reply'])}

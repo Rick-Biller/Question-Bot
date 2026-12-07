@@ -1,0 +1,535 @@
+"""Mobile-first Discord interaction layer. No persistence or privilege bypass."""
+from __future__ import annotations
+import math
+import asyncio
+import logging
+import discord
+import core
+
+B=None
+ACTIVE={}  # one live ephemeral panel per (guild, user), never a public message
+ENTRY_LOCKS={}
+
+PAGE_SIZE=4
+CATS={'favorites':'Favorites & basics','habits':'Personality & habits','experience':'Experiences','emotion':'Emotional needs','trust':'Trust & communication','romance':'Romance & attraction','intimacy':'Intimacy','future':'Future & compatibility'}
+GROUPS={'Schedule':'📅 Schedule','Questions':'❓ Questions','Our Answers':'💬 My questions','Collections':'⭐ My saved items','Skip History':'📋 Skip history','Settings':'⚙ Settings'}
+
+def bind(bot):
+    global B
+    B=bot
+    ACTIVE.clear();ENTRY_LOCKS.clear()
+
+def permission(a):return next(p for group in B.ACTIONS.values() for _,action,p in group if action==a)
+def permitted(i,a):return B.can(i,permission(a))
+def trim(text,n=100):return str(text)[:n]
+def cut_page(rows,index,size=PAGE_SIZE):
+    pages=max(1,math.ceil(len(rows)/size));index=max(0,min(index,pages-1));return rows[index*size:(index+1)*size],index,pages
+
+def group_allowed(i,name):return any(B.can(i,p) for _,_,p in B.ACTIONS[name])
+
+class Panel(discord.ui.View):
+    def __init__(self,i):
+        super().__init__(timeout=840);self.uid=i.user.id
+    async def interaction_check(self,i):
+        if i.user.id!=self.uid or i.guild_id!=B.GUILD:
+            await B.say(i,'This menu belongs to another user. Open /menu.');return False
+        current=active_panel(i)
+        if current and current[1] is not self:
+            await i.response.defer(thinking=False);return False
+        return True
+    async def on_timeout(self):
+        key=(B.GUILD,self.uid);entry=ACTIVE.get(key)
+        if entry and entry[1] is self:
+            ACTIVE.pop(key,None)
+            try:await anchor_delete(entry[0])
+            except discord.HTTPException:pass
+    async def on_error(self,i,error,item):
+        await panel_error(i,'This action could not be completed. Use Home to try again.')
+    def button(self,label,fn,row=0,style=discord.ButtonStyle.secondary,disabled=False):
+        item=discord.ui.Button(label=label,style=style,row=row,disabled=disabled);item.callback=fn;self.add_item(item)
+    def select(self,placeholder,options,fn,row=0,multi=False):
+        item=discord.ui.Select(placeholder=placeholder,options=[discord.SelectOption(label=trim(label),value=str(val),description=trim(desc) if desc else None,default=default) for label,val,desc,default in options],row=row,min_values=0 if multi else 1,max_values=len(options) if multi else 1)
+        async def cb(i):await fn(i,list(item.values) if multi else item.values[0])
+        item.callback=cb;self.add_item(item)
+    def nav(self,back=None,row=4):
+        self.button('Home',home,row)
+        if back:self.button('Back',back,row)
+        async def close(i):
+            await i.response.defer(thinking=False)
+            try:await i.delete_original_response()
+            except discord.HTTPException:
+                await i.edit_original_response(content='Menu closed. Open /menu anytime.',view=None,attachments=[])
+            ACTIVE.pop(panel_key(i),None)
+            self.stop() if hasattr(self,'stop') else None
+        self.button('Close',close,row)
+
+def panel_key(i):return (i.guild_id,i.user.id)
+
+def active_panel(i):
+    key=panel_key(i);entry=ACTIVE.get(key)
+    if entry and getattr(entry[0],'is_expired',lambda:False)():
+        ACTIVE.pop(key,None);return None
+    return entry
+
+def remember_panel(i,anchor,view):
+    key=panel_key(i);old=ACTIVE.get(key)
+    if old and old[1] is not view:
+        stop=getattr(old[1],'stop',None)
+        if stop:stop()
+    ACTIVE[key]=(anchor,view)
+
+async def anchor_edit(anchor,**kw):
+    if hasattr(anchor,'edit_original_response'):return await anchor.edit_original_response(**kw)
+    return await anchor.edit(**kw)
+
+async def anchor_delete(anchor):
+    if hasattr(anchor,'delete_original_response'):return await anchor.delete_original_response()
+    return await anchor.delete()
+
+async def begin_external(i,public=True):
+    # Public button acknowledgements must NEVER edit the shared question.
+    entry=active_panel(i)
+    await i.response.defer(ephemeral=True,thinking=not(public and entry))
+    return entry if public and entry else None
+
+async def finish_external(i,text,view,entry=None):
+    kw=dict(content=trim(text,1950),view=view,attachments=[],allowed_mentions=B.no_mentions)
+    if entry:
+        try:
+            await anchor_edit(entry[0],**kw)
+        except discord.NotFound:
+            # Expired/dismissed panel: the interaction was a silent public update.
+            # Create a fresh private response only if the former panel cannot be edited.
+            msg=await i.followup.send(kw['content'],view=view,ephemeral=True,allowed_mentions=B.no_mentions,wait=True)
+            remember_panel(i,msg,view)
+        else:remember_panel(i,entry[0],view)
+    else:
+        await i.edit_original_response(**kw);remember_panel(i,i,view)
+
+async def finish_command(i,text,view,file=None):
+    # Slash commands and detached modal submissions require a private ACK.
+    # Keep the existing panel and delete the temporary acknowledgement.
+    kw=dict(content=trim(text,1950),view=view,attachments=[file] if file else [],allowed_mentions=B.no_mentions)
+    entry=active_panel(i)
+    if entry:
+        try:await anchor_edit(entry[0],**kw)
+        except discord.NotFound:pass
+        else:
+            remember_panel(i,entry[0],view)
+            try:await i.delete_original_response()
+            except discord.HTTPException:logging.warning('Could not remove temporary acknowledgement')
+            return
+    await i.edit_original_response(**kw);remember_panel(i,i,view)
+
+async def open_panel(i,text,view,public=True):
+    async with ENTRY_LOCKS.setdefault(panel_key(i),asyncio.Lock()):
+        entry=active_panel(i)
+        if entry and public:
+            await i.response.defer(thinking=False)
+            return await finish_external(i,text,view,entry)
+        if entry:
+            await i.response.defer(ephemeral=True,thinking=True)
+            return await finish_command(i,text,view)
+        await B.say(i,trim(text,1950),view);remember_panel(i,i,view)
+
+async def display(i,text,view,file=None,deferred=False):
+    kw=dict(content=trim(text,1950),view=view,attachments=[file] if file else [],allowed_mentions=B.no_mentions)
+    if i.message is None:
+        if not (deferred or i.response.is_done()):await i.response.defer(ephemeral=True,thinking=True)
+        return await finish_command(i,text,view,file)
+    # A panel update must never change a public question or expose private text.
+    flags=getattr(i.message,'flags',None)
+    if flags is not None and not flags.ephemeral:raise RuntimeError('Refusing to edit a public message as a private panel')
+    if deferred or i.response.is_done():await i.edit_original_response(**kw)
+    else:await i.response.edit_message(**kw)
+    remember_panel(i,i,view)
+
+async def panel_error(i,text):
+    v=Panel(i);v.nav(row=0)
+    await display(i,'⚠ '+text,v)
+
+def home_view(i):
+    v=Panel(i)
+    for k,label in GROUPS.items():
+        if group_allowed(i,k):
+            async def cb(j,k=k):await section(j,k)
+            v.button(label,cb,row=(len(v.children)//2),style=discord.ButtonStyle.primary)
+    v.nav(row=4);return v
+async def open_home(i):await open_panel(i,B.dashboard(i),home_view(i),public=False)
+async def home(i):await display(i,B.dashboard(i),home_view(i))
+async def section(i,name):
+    if not group_allowed(i,name):return await home(i)
+    v=Panel(i)
+    opts=[(l,a,'',False) for l,a,p in B.ACTIONS[name] if B.can(i,p)]
+    async def action(j,a):await route(j,name,a)
+    v.select('Choose an action',opts,action)
+    shortcuts={'Schedule':[('Start','start'),('Extend','extend'),('Pause','pause'),('Resume','resume')], 'Questions':[('Browse','browse'),('Add','add'),('Post random','random')], 'Our Answers':[('Revisit','revisit'),('Progress','progress')], 'Collections':[('Saved items','collection')], 'Skip History':[('Search logs','skip_history')], 'Settings':[('Skip mode','skip_mode'),('Balance','balance'),('Channels','channels')]}
+    for label,a in shortcuts[name]:
+        if permitted(i,a):
+            async def cb(j,a=a):await route(j,name,a)
+            v.button(label,cb,1 if len(v.children)<=2 else 2)
+    v.nav(row=4);await display(i,f'**{GROUPS[name]}**\nChoose what you want to do.',v)
+
+async def result(i,text,nav,file=None):
+    v=Panel(i);name=nav if isinstance(nav,str) else nav[0]
+    async def back(j):
+        if isinstance(nav,tuple):await browse(j,*nav)
+        else:await section(j,name)
+    v.nav(back,row=0)
+    # execute has already acknowledged this private panel interaction.
+    await display(i,text,v,file,deferred=True)
+
+async def run(i,name,a,values):
+    await B.execute(i,a,permission(a),values,nav=name)
+
+class Entry(discord.ui.Modal):
+    def __init__(self,i,title,fields,callback):
+        super().__init__(title=trim(title,45),timeout=300);self.uid=i.user.id;self.callback_fn=callback;self.fields=[];self.origin=active_panel(i)
+        for label,value,long,required in fields:
+            field=discord.ui.TextInput(label=trim(label,45),default=str(value) or None,required=required,style=discord.TextStyle.paragraph if long else discord.TextStyle.short,max_length=4000 if long else 500)
+            self.fields.append(field);self.add_item(field)
+    async def on_submit(self,i):
+        if i.user.id!=self.uid or i.guild_id!=B.GUILD:return await B.say(i,'Not your menu.')
+        current=active_panel(i)
+        if self.origin and (not current or current[1] is not self.origin[1]):
+            # Stale modal: acknowledge without opening another private message.
+            if i.message is not None:await i.response.defer(thinking=False)
+            else:
+                await i.response.defer(ephemeral=True,thinking=True)
+                await i.delete_original_response()
+            return
+        await self.callback_fn(i,[str(f.value).strip() for f in self.fields])
+
+async def prompt(i,name,a,defaults=None):
+    fields=B.FIELDS[a]; defaults=defaults if defaults is not None else [d for _,d in fields]
+    async def cb(j,vals):await run(j,name,a,vals)
+    await i.response.send_modal(Entry(i,a.replace('_',' ').title(),[(l,d,'line' in l or 'JSON' in l or 'text' in l,False) for (l,_),d in zip(fields,defaults)],cb))
+
+async def confirm(i,name,a,values,label,back=None):
+    v=Panel(i)
+    async def yes(j):await run(j,name,a,values)
+    v.button('Confirm',yes,0,discord.ButtonStyle.danger if a in ('stop','toggle','forget','recycle') else discord.ButtonStyle.primary)
+    async def cancel(j):await section(j,name) if back is None else await back(j)
+    v.button('Cancel',cancel,0);v.nav(cancel);await display(i,label,v)
+
+async def route(i,name,a):
+    if not permitted(i,a):return await panel_error(i,'Permission denied.')
+    cfg=B.s['settings'];u=str(i.user.id)
+    if a in ('browse','specific','preview','edit','toggle','recycle','revisit','history','collection','unbookmark','bookmark','answers','clear_decline','skip_history'):
+        kind='pool' if a in ('browse','specific','preview','edit','toggle','recycle') else 'collection' if a in ('collection','unbookmark') else 'skip' if a=='skip_history' else 'posts'
+        return await browse(i,name,kind,'all','',0,a)
+    if a=='owner_collection':
+        v=Panel(i);opts=[(str(i.guild.get_member(x) or x),str(x),'',False) for x in B.PEOPLE]
+        async def selected(j,target):await browse(j,name,'collection','all','',0,a,target)
+        v.select('Select participant',opts,selected);v.nav(lambda j:section(j,name));return await display(i,'**View permitted collection**\nOwner access requires participant consent.',v)
+    if a in ('start','extend'):
+        v=Panel(i)
+        for k,n in enumerate((15,30,60,90,180,365)):
+            async def cb(j,n=n):await confirm(j,name,a,[str(n)],f'**{a.title()} schedule: {n} days?**')
+            v.button(f'{n} days',cb,k//3)
+        async def custom(j):
+            async def submit(k,vals):await confirm(k,name,a,vals,f'Apply {trim(vals[0],12)} days?')
+            await j.response.send_modal(Entry(j,'Custom days',[('Days (1–3650)',str(cfg['days']),False,True)],submit))
+        v.button('Custom days',custom,2);v.nav(lambda j:section(j,name));return await display(i,f'**{a.title()} schedule**\nChoose the number of days.',v)
+    if a=='skip_mode':
+        v=Panel(i)
+        async def selected(j,value):await run(j,name,a,[value])
+        v.select('Choose skip mode',[(l,k,d,cfg['skip_mode']==k) for l,k,d in [('One person','one','Either participant replaces the question'),('Both people','both','Both must skip'),('Vote','vote','Both must vote skip')]],selected);v.nav(lambda j:section(j,name));return await display(i,'**Skip mode**\nApplies to future questions. No reason is required.',v)
+    if a=='balance':return await balance(i,dict(cfg['weights']))
+    if a in ('channels','mentions','grant'):return await settings_picker(i,a)
+    if a=='appearance':return await appearance(i,dict(cfg))
+    if a=='timing':return await timing(i,dict(cfg))
+    if a=='logs':return await activity(i)
+    if a=='add':return await question_form(i,name,a)
+    if a in ('skip_share','collection_share'):
+        key='skip_share' if a=='skip_share' else 'collection_share';v=Panel(i)
+        for label,value in [('Allow sharing','yes'),('Keep private','no')]:
+            async def cb(j,value=value):await run(j,name,a,[value])
+            v.button(label,cb,0)
+        v.nav(lambda j:section(j,name));return await display(i,f"**Sharing**\nCurrently {'enabled' if B.s[key].get(u) else 'private'}. Choose your preference.",v)
+    if a=='privacy':
+        v=Panel(i)
+        for k,(label,vals) in enumerate([('Track privately',['yes','no']),('Track and share',['yes','yes']),('Disable & clear',['no','no'])]):
+            async def cb(j,vals=vals):await confirm(j,name,a,vals,'Apply this reply tracking setting?')
+            v.button(label,cb,k//2)
+        v.nav(lambda j:section(j,name));return await display(i,'**Reply tracking**\nOpt in to save direct reply links. Disabling removes your saved data.',v)
+    if a=='forget':return await confirm(i,name,a,['DELETE'],'**Delete my saved data?**\nThis removes saved links, collections and skip choices.')
+    if a in ('random','stop','pause','resume','test'):return await confirm(i,name,a,[],f'**{a.replace("random","Post random question").title()}?**')
+    if a in B.FIELDS:
+        defaults={'timing':[cfg['time'],cfg['zone'],str(cfg['days']),str(cfg['per_day'])],'appearance':[cfg['title'],cfg['color'],cfg['mode']]}
+        return await prompt(i,name,a,defaults.get(a))
+    await run(i,name,a,[])
+
+async def question_form(i,name,a,q=None):
+    if not permitted(i,a):return await panel_error(i,'Permission denied.')
+    v=Panel(i);chosen=q['category'] if q else 'favorites';adult=q['adult'] if q else False
+    async def select(j,c):
+        async def submit(k,vals):
+            values=[c,vals[0],vals[1]] if a=='add' else [str(q['id']),vals[0],c,vals[1]]
+            await run(k,name,a,values)
+        await j.response.send_modal(Entry(j,'Add questions' if a=='add' else 'Edit question', [('Question text (one per line)' if a=='add' else 'Question text',q['question'] if q else '',True,True),('Adult topic? yes/no','yes' if adult or c=='intimacy' else 'no',False,True)],submit))
+    v.select('Choose category',[(label,c,'',c==chosen) for c,label in CATS.items()],select);v.nav(lambda j:section(j,name));await display(i,'**Question editor**\nChoose a category, then enter the question text.',v)
+
+def visible(i,r):
+    ch=B.client.get_channel(int(r['channel']));return bool(ch and ch.permissions_for(i.user).view_channel)
+
+def rows_for(i,kind,filter,query,target=None):
+    s=B.s;query=query.strip();match=lambda q,id:query.casefold() in q.casefold() or query==str(id)
+    if kind=='pool':
+        rows=[];available={q['id'] for q in core.available(s)}
+        for q in s['questions'].values():
+            if q['deleted'] or not match(q['question'],q['id']):continue
+            status='Available' if q['id'] in available else 'Used' if q['used'] else 'Disabled' if not q['enabled'] else 'Excluded by balance'
+            if filter not in ('all',status.lower(),q['category']):continue
+            rows.append((str(q['id']),q['question'],status,q))
+        return rows
+    if kind=='posts':return [(r['message'],r['question'],', '.join(r['flags']),r) for r in core.revisit(s,i.user.id,filter,query) if visible(i,r)]
+    if kind=='collection':
+        return [(r['key'],r['question'],r['kind'],r) for r in core.collection_rows(s,i.user.id,target or i.user.id,B.OWNER,B.PEOPLE,filter,query) if visible(i,r)]
+    if kind=='skip':
+        return [(str(n),r['question'],f"{r['action']} • {getattr(i.guild.get_member(int(r['user'])), 'display_name', r['user'])}",r) for n,r in enumerate(core.skip_history(s,i.user.id,query,target or '',filter)) if visible(i,r)]
+    return []
+
+async def browse(i,name,kind,filter='all',query='',index=0,action='browse',target=None,parent=None):
+    if not permitted(i,action):return await panel_error(i,'Permission denied.')
+    if kind=='pool' and action in ('specific','recycle') and filter=='all':filter='available' if action=='specific' else 'used'
+    try:rows=rows_for(i,kind,filter,query,target)
+    except ValueError as e:return await display(i,str(e),home_view(i))
+    chunk,index,pages=cut_page(rows,index);v=Panel(i)
+    async def reload(j,f=filter,q=query,n=index):await browse(j,name,kind,f,q,n,action,target,parent)
+    async def choose(j,key):
+        fresh=rows_for(j,kind,filter,query,target)
+        r=next((r for r in fresh if r[0]==key),None)
+        # Skip history index may change as new events arrive; show frozen visible snapshot only via rechecking event identity.
+        if kind=='skip':
+            original=next((r for r in chunk if r[0]==key),None)
+            r=next((r for r in fresh if original and r[3]==original[3]),None)
+        if r is None:return await reload(j)
+        await detail(j,name,kind,r,filter,query,index,action,target,parent=parent)
+    if chunk:v.select('Open a question',[(f'{n+1}. {trim(r[1],94)}',r[0],r[2],False) for n,r in enumerate(chunk)],choose,0)
+    filters={'pool':[('All','all'),('Available','available'),('Used','used'),('Disabled','disabled')]+[(l,k) for k,l in CATS.items()], 'posts':[(x.title(),x) for x in ('all','answered','unanswered','uncomfortable','replaced','postponed','unknown')], 'collection':[(x.title(),x) for x in ('all','remember','favorite')], 'skip':[('All actions','all'),('Uncomfortable','uncomfortable'),('Vote skip','vote_skip'),('Vote keep','vote_keep'),('Undo','undo')] }[kind]
+    async def pick_filter(j,f):await reload(j,f,query,0)
+    v.select('Filter results',[(l,k,'',k==filter) for l,k in filters],pick_filter,1)
+    async def search(j):
+        async def submit(k,vals):await reload(k,filter,vals[0],0)
+        await j.response.send_modal(Entry(j,'Search',[('Question words or ID',query,False,False)],submit))
+    async def prev(j):await reload(j,filter,query,index-1)
+    async def nxt(j):await reload(j,filter,query,index+1)
+    v.button('Previous',prev,2,disabled=index==0);v.button('Next',nxt,2,disabled=index+1>=pages);v.button('Search',search,2,discord.ButtonStyle.primary)
+    if kind=='skip':
+        # Participant search uses original validated query dialog; no broadening of sharing.
+        async def by_person(j):
+            pv=Panel(j)
+            opts=[('Everyone','all', '',False)]+[(str(j.guild.get_member(x) or x),str(x),'',False) for x in B.PEOPLE]
+            async def picked(k,val):await browse(k,name,kind,filter,query,0,action,None if val=='all' else val)
+            pv.select('Choose participant',opts,picked);pv.nav(lambda k:reload(k));await display(j,'**Filter skip logs by person**',pv)
+        v.button('By person',by_person,3)
+    if action=='recycle':
+        async def bulk(j):await prompt(j,name,'recycle')
+        v.button('Bulk recycle',bulk,3)
+        async def all_recycle(j):await confirm(j,name,'recycle',['ALL','CONFIRM'],'Return every previously used question to the rotation?')
+        v.button('Recycle all',all_recycle,3)
+    v.nav(parent or (lambda j:section(j,name)));body='\n'.join(f'**{n+1}.** {trim(r[1],250)}\n  {r[2]}' for n,r in enumerate(chunk)) or 'No matching questions.'
+    await display(i,f'**{GROUPS[name]}** · {filter.title()}\n{len(rows)} results · Page {index+1}/{pages}\n'+(f'Search: {trim(query,80)}\n' if query else '')+(f'Participant: <@{target}>\n' if kind=='skip' and target else '')+'\n'+body,v)
+
+async def detail(i,name,kind,row,filter='all',query='',index=0,action='browse',target=None,public=False,parent=None,back_override=None):
+    if not permitted(i,action):return await panel_error(i,'Permission denied.')
+    key,text,status,r=row;v=Panel(i)
+    async def back(j):
+        if back_override:await back_override(j)
+        else:await browse(j,name,kind,filter,query,index,action,target,parent)
+    def act(label,a,vals,rr,confirmation=None):
+        if not permitted(i,a):return
+        async def cb(j):
+            if confirmation:await confirm(j,name,a,vals,confirmation,back)
+            else:await run(j,name,a,vals)
+        v.button(label,cb,rr)
+    body=f'**{text}**\n{status}'
+    if kind=='pool':
+        body+=f" · #{r['id']} · {CATS[r['category']]}"
+        if any(q['id']==r['id'] for q in core.available(B.s)):act('Post now','specific',[key],0,'Post this question now?')
+        if permitted(i,'edit'):
+            async def edit(j):await question_form(j,name,'edit',r)
+            v.button('Edit',edit,0)
+        if r['used']:act('Recycle','recycle',[key,'CONFIRM'],1,'Return this question to the rotation?')
+        act('Disable' if r['enabled'] else 'Enable','toggle',[key,'disable' if r['enabled'] else 'enable','CONFIRM'],1,'Change question availability?')
+        act('Delete','toggle',[key,'delete','CONFIRM'],1,'Permanently delete this question from the pool?')
+    elif kind=='posts':
+        body+='\n'+B.link(r)+'\nReply to the original message to answer.'
+        v.add_item(discord.ui.Button(label='Open question / reply',url=B.link(r),row=0))
+        act('Favorite','bookmark',['favorite',key,''],1);act('Remember question','bookmark',['remember',key,''],1)
+        async def answers(j):await answer_picker(j,name,r,back)
+        v.button('Answers / save reply',answers,2);act('Clear uncomfortable','clear_decline',[key],2)
+    elif kind=='collection':
+        v.add_item(discord.ui.Button(label='Open saved message',url=B.link(r['reply_record'] or r),row=0))
+        if not target or str(target)==str(i.user.id):act('Remove','unbookmark',[key],1,'Remove this saved item?')
+    elif kind=='skip':
+        body+=f"\nPressed by <@{r['user']}>\n{r['at'][:19]} UTC · {'Replaced' if r['replacement'] else 'Not replaced'}"
+        v.add_item(discord.ui.Button(label='Open original question',url=B.link({'channel':r['channel'],'message':r['post']}),row=0))
+    v.nav(back);await open_panel(i,body,v) if public else await display(i,body,v)
+
+async def answer_picker(i,name,post,back,index=0):
+    if not B.participant(i) or not visible(i,post):return await panel_error(i,'Unavailable.')
+    rows=[r for r in core.visible_replies(B.s,i.user.id,post['message']) if visible(i,r)];chunk,index,pages=cut_page(rows,index,3);v=Panel(i)
+    for n,r in enumerate(chunk):
+        v.add_item(discord.ui.Button(label=f'Open reply {index*3+n+1}',url=B.link(r),row=n))
+        async def save(j,r=r):await run(j,name,'bookmark',['remember',post['message'],r['message']])
+        v.button('Remember',save,n)
+    async def prev(j):await answer_picker(j,name,post,back,index-1)
+    async def nxt(j):await answer_picker(j,name,post,back,index+1)
+    v.button('Previous',prev,3,disabled=index==0);v.button('Next',nxt,3,disabled=index+1>=pages);v.nav(back)
+    await display(i,f'**Permitted answers**\n{trim(post["question"],500)}\nPage {index+1}/{pages} · {len(rows)} reply links\n'+'\n'.join(f'{index*3+n+1}. <@{r["user"]}>' for n,r in enumerate(chunk))+'\nOnly opted-in, permitted reply links appear here.',v)
+
+async def personal_home(i,pid,public=False):
+    # Public question interaction must create an ephemeral response, never edit the question.
+    if not B.participant(i):return await B.say(i,'Only the two participants can open My Menu.') if public else await panel_error(i,'Only the two participants can open My Menu.')
+    r=next((r for r in core.revisit(B.s,i.user.id) if r['message']==pid),None)
+    if not r or not visible(i,r):return await B.say(i,'Question history is unavailable.') if public else await panel_error(i,'Question history is unavailable.')
+    v=Panel(i)
+    async def back(j):await personal_home(j,pid)
+    async def current(j):await daily(j,pid,public=False)
+    v.button('This question',current,0,discord.ButtonStyle.primary)
+    async def save(j,kind):
+        # Re-use the normal permission, consent and channel checks in execute.
+        await run(j,'Collections','bookmark',[kind,pid,''])
+    if permitted(i,'bookmark'):
+        async def favorite(j):await save(j,'favorite')
+        async def remember(j):await save(j,'remember')
+        v.button('Favorite',favorite,0);v.button('Remember',remember,0)
+    for row,label,name,kind,flt,action in [
+        (1,'My saved items','Collections','collection','remember','collection'),
+        (1,'My favorites','Collections','collection','favorite','collection'),
+        (2,'Unanswered','Our Answers','posts','unanswered','revisit'),
+        (2,'Uncomfortable','Our Answers','posts','uncomfortable','revisit'),
+        (3,'Postponed','Our Answers','posts','postponed','revisit'),
+        (3,'All my questions','Our Answers','posts','all','revisit'),
+    ]:
+        if permitted(i,action):
+            async def open_list(j,name=name,kind=kind,flt=flt,action=action):
+                await browse(j,name,kind,flt,action=action,parent=back)
+            v.button(label,open_list,row)
+    if permitted(i,'progress'):
+        async def progress(j):await run(j,'Our Answers','progress',[])
+        v.button('My progress',progress,3)
+    v.nav(row=4)
+    body='**💙 My Menu**\nOnly you can see this. Your own saved items, favorites and question history.\n**Current question:** '+trim(r['question'],500)
+    if not B.s['consent'].get(str(i.user.id)):
+        body+='\nReply tracking is off; unanswered status is unknown until you opt in through /menu.'
+    if public:await open_panel(i,body,v)
+    else:await display(i,body,v)
+
+async def daily(i,pid,public=True):
+    if not B.participant(i):return await B.say(i,'Only the two participants can open question tools.') if public else await panel_error(i,'Only the two participants can open question tools.')
+    r=next((r for r in core.revisit(B.s,i.user.id) if r['message']==pid),None)
+    if not r or not visible(i,r):return await B.say(i,'Question history is unavailable.') if public else await panel_error(i,'Question history is unavailable.')
+    async def back(j):await personal_home(j,pid)
+    await detail(i,'Our Answers','posts',(pid,r['question'],', '.join(r['flags']),r),action='revisit',public=public,back_override=back)
+
+async def balance(i,draft):
+    if not permitted(i,'balance'):return await panel_error(i,'Permission denied.')
+    v=Panel(i)
+    async def cat(j,c):
+        vv=Panel(j)
+        async def picked(k,w):await balance(k,{**draft,c:int(w)})
+        vv.select('Choose frequency',[(str(n),str(n),'Disabled' if n==0 else 'Default' if n==5 else '',draft[c]==n) for n in range(11)],picked)
+        vv.nav(lambda k:balance(k,draft));await display(j,f'**{CATS[c]}**\nSelect a weight from 0 to 10.',vv)
+    v.select('Choose category to adjust',[(l,k,f'Weight: {draft[k]}',False) for k,l in CATS.items()],cat)
+    async def reset(j):await balance(j,dict(core.DEFAULT_WEIGHTS))
+    async def save(j):await run(j,'Settings','balance',[','.join(str(draft[c]) for c in core.CATEGORIES)])
+    v.button('Save',save,1,discord.ButtonStyle.primary,not any(draft.values()));v.button('Restore defaults',reset,1);v.nav(lambda j:section(j,'Settings'))
+    await display(i,'**Question balance**\n0 = off · 5 = default · 10 = more often\n'+'\n'.join(f'{CATS[k]}: **{draft[k]}**' for k in CATS),v)
+
+async def settings_picker(i,a,draft=None):
+    if not permitted(i,a):return await panel_error(i,'Permission denied.')
+    cfg=B.s['settings'];v=Panel(i);name='Settings'
+    if a=='channels':
+        draft=dict(draft or {k:cfg[k] for k in ('channel','notify','log_channel')})
+        async def choose(j,k):
+            vv=Panel(j);sel=discord.ui.ChannelSelect(channel_types=[discord.ChannelType.text],placeholder='Choose text channel',min_values=1,max_values=1,row=0)
+            async def cb(x):await settings_picker(x,a,{**draft,k:sel.values[0].id})
+            sel.callback=cb;vv.add_item(sel)
+            if k!='channel':
+                async def clear(x):await settings_picker(x,a,{**draft,k:0})
+                vv.button('Clear',clear,1)
+            vv.nav(lambda x:settings_picker(x,a,draft));await display(j,'**Choose channel**',vv)
+        v.select('Choose channel to change',[(l,k,'',False) for l,k in [('Question channel','channel'),('Notification channel','notify'),('Log channel','log_channel')]],choose)
+        async def save(j):await run(j,name,a,[str(draft[k]) for k in ('channel','notify','log_channel')])
+        v.button('Save channels',save,1,discord.ButtonStyle.primary,not draft['channel']);body='\n'.join(f'{k}: <#{val}>' if val else f'{k}: Not set' for k,val in draft.items())
+    elif a=='mentions':
+        draft=dict(draft or {'users':list(cfg['users']),'roles':list(cfg['roles'])})
+        user=discord.ui.UserSelect(placeholder='Select participant(s) to ping',min_values=0,max_values=2,row=0)
+        async def users(j):
+            values=[x.id for x in user.values]
+            if not set(values)<=B.PEOPLE:return await panel_error(j,'Only the two participants may be selected.')
+            await settings_picker(j,a,{**draft,'users':values})
+        user.callback=users;v.add_item(user)
+        role=discord.ui.RoleSelect(placeholder='Select roles to ping',min_values=0,max_values=10,row=1)
+        async def roles(j):await settings_picker(j,a,{**draft,'roles':[x.id for x in role.values]})
+        role.callback=roles;v.add_item(role)
+        async def save(j):await run(j,name,a,[','.join(map(str,draft[k])) for k in ('users','roles')])
+        async def clear(j):await settings_picker(j,a,{'users':[],'roles':[]})
+        v.button('Save mentions',save,2,discord.ButtonStyle.primary);v.button('No pings',clear,2);body='Users: '+(' '.join(f'<@{x}>' for x in draft['users']) or 'None')+'\nRoles: '+(' '.join(f'<@&{x}>' for x in draft['roles']) or 'None')
+    else:
+        if i.user.id!=B.OWNER:return await panel_error(i,'Only the owner can manage permissions.')
+        draft=draft or {}
+        if not draft.get('key'):
+            for n,(cls,prefix,label) in enumerate([(discord.ui.UserSelect,'u','Select user'),(discord.ui.RoleSelect,'r','Select role')]):
+                item=cls(placeholder=label,min_values=1,max_values=1,row=n)
+                async def pick(j,item=item,prefix=prefix):
+                    key=f'{prefix}:{item.values[0].id}';await settings_picker(j,a,{'key':key,'perms':list(B.s['grants'].get(key,[]))})
+                item.callback=pick;v.add_item(item)
+            body='Choose a user or role to manage.'
+        else:
+            perms=list(core.PERMISSIONS);cur=draft['perms'];all_on='all' in cur
+            async def pick(j,vals):await settings_picker(j,a,{**draft,'perms':vals})
+            v.select('Select allowed features',[(p.replace('_',' ').title(),p,'',all_on or p in cur) for p in perms],pick,multi=True)
+            async def save(j):await run(j,name,a,[draft['key'],','.join(cur) if cur else 'none'])
+            async def all_(j):await settings_picker(j,a,{**draft,'perms':['all']})
+            async def none(j):await settings_picker(j,a,{**draft,'perms':[]})
+            v.button('Save',save,1,discord.ButtonStyle.primary);v.button('All',all_,1);v.button('None',none,1);body=f"Target: {draft['key']}\nAllowed: {', '.join(cur) or 'None'}"
+    v.nav(lambda j:section(j,name));await display(i,f'**{a.title()}**\n{body}\nChanges apply only after Save.',v)
+
+async def appearance(i,draft):
+    if not permitted(i,'appearance'):return await panel_error(i,'Permission denied.')
+    v=Panel(i)
+    colors=[('Blue','3478F6'),('Dark blue','174A91'),('Aqua','00FFFF'),('Purple','8055A5'),('Pink','EC4899'),('Red','EF4444'),('Green','22C55E')]
+    async def color(j,value):await appearance(j,{**draft,'color':value})
+    v.select('Choose preset color',[(l,k,'',draft['color'].lower()==k.lower()) for l,k in colors],color,0)
+    async def style(j,value):await appearance(j,{**draft,'mode':value})
+    v.select('Choose message style', [('Embed','embed','Colored sidebar',draft['mode']=='embed'),('Plain text','text','Simple Discord message',draft['mode']=='text')],style,1)
+    async def custom(j):
+        async def submit(k,vals):await appearance(k,{**draft,'title':vals[0],'color':vals[1].lstrip('#')})
+        await j.response.send_modal(Entry(j,'Custom appearance',[('Question title',draft['title'],False,True),('Hex color',draft['color'],False,True)],submit))
+    async def save(j):await run(j,'Settings','appearance',[draft['title'],draft['color'],draft['mode']])
+    v.button('Edit title / color',custom,2);v.button('Save',save,2,discord.ButtonStyle.primary);v.nav(lambda j:section(j,'Settings'))
+    await display(i,f"**Appearance**\nTitle: {trim(draft['title'],100)}\nColor: #{trim(draft['color'],16)}\nStyle: {draft['mode']}\n\nExample question: What's your favorite movie?\nChanges apply after Save.",v)
+
+async def timing(i,draft):
+    if not permitted(i,'timing'):return await panel_error(i,'Permission denied.')
+    v=Panel(i)
+    async def days(j,value):await timing(j,{**draft,'days':int(value)})
+    v.select('Default duration',[(f'{n} days',str(n),'',draft['days']==n) for n in (15,30,60,90,120,180,365)],days,0)
+    async def freq(j,value):await timing(j,{**draft,'per_day':int(value)})
+    v.select('Questions per day',[(str(n),str(n),'',draft['per_day']==n) for n in range(1,11)],freq,1)
+    async def tm(j,value):await timing(j,{**draft,'time':value})
+    v.select('Common posting times',[(l,k,'',draft['time']==k) for l,k in [('12:01 AM (default)','00:01'),('8:00 AM','08:00'),('12:00 PM','12:00'),('6:00 PM','18:00'),('8:00 PM','20:00'),('10:00 PM','22:00')]],tm,2)
+    async def custom(j):
+        async def submit(k,vals):await timing(k,{**draft,'time':vals[0],'zone':vals[1],'days':int(vals[2]) if vals[2].isdigit() else vals[2]})
+        await j.response.send_modal(Entry(j,'Custom schedule',[('Posting time (HH:MM)',draft['time'],False,True),('Time zone',draft['zone'],False,True),('Default duration (days)',draft['days'],False,True)],submit))
+    async def save(j):await run(j,'Schedule','timing',[str(draft[k]) for k in ('time','zone','days','per_day')])
+    v.button('Custom',custom,3);v.button('Save schedule',save,3,discord.ButtonStyle.primary);v.nav(lambda j:section(j,'Schedule'))
+    await display(i,f"**Posting schedule**\nTime: {draft['time']} ({draft['zone']})\nDefault days: {draft['days']}\nQuestions per day: {draft['per_day']}\nChanges apply after Save.",v)
+
+async def activity(i,query='',index=0):
+    if not permitted(i,'logs'):return await panel_error(i,'Permission denied.')
+    rows=[r for r in reversed(B.s['logs']) if query.casefold() in str(r).casefold()];chunk,index,pages=cut_page(rows,index,5);v=Panel(i)
+    async def prev(j):await activity(j,query,index-1)
+    async def nxt(j):await activity(j,query,index+1)
+    async def search(j):
+        async def submit(k,vals):await activity(k,vals[0],0)
+        await j.response.send_modal(Entry(j,'Search activity',[('Action or user',query,False,False)],submit))
+    async def export(j):await run(j,'Settings','logs',[])
+    v.button('Previous',prev,0,disabled=index==0);v.button('Next',nxt,0,disabled=index+1>=pages);v.button('Search',search,0);v.button('Export',export,1);v.nav(lambda j:section(j,'Settings'))
+    lines=[]
+    for r in chunk:lines.append(' • '.join(f'{k}: {trim(val,110)}' for k,val in r.items()))
+    await display(i,f'**Management activity**\n{len(rows)} results · Page {index+1}/{pages}\n'+'\n\n'.join(lines or ['No activity found.']),v)

@@ -1,0 +1,358 @@
+[
+  {
+    "before": {
+      "id": 4,
+      "question": "What’s a tradition you would rather not carry into your adult life?",
+      "category": "experience",
+      "adult": false
+    },
+    "after": {
+      "id": 4,
+      "question": "What country or general area do you live in? Only share what you're comfortable with.",
+      "category": "experience",
+      "adult": false,
+      "priority": 2
+    }
+  },
+  {
+    "before": {
+      "id": 7,
+      "question": "What’s something you often forget to do until someone reminds you?",
+      "category": "habits",
+      "adult": false
+    },
+    "after": {
+      "id": 7,
+      "question": "What's your first name, if you're comfortable sharing it?",
+      "category": "habits",
+      "adult": false,
+      "priority": 2
+    }
+  },
+  {
+    "before": {
+      "id": 20,
+      "question": "What’s a routine you prefer to keep entirely your own?",
+      "category": "habits",
+      "adult": false
+    },
+    "after": {
+      "id": 20,
+      "question": "What do you do for work or school, if you're comfortable sharing?",
+      "category": "habits",
+      "adult": false,
+      "priority": 1
+    }
+  },
+  {
+    "before": {
+      "id": 55,
+      "question": "What kind of weather makes you want to spend time outside?",
+      "category": "favorites",
+      "adult": false
+    },
+    "after": {
+      "id": 55,
+      "question": "When's your birthday? Month and day are enough.",
+      "category": "favorites",
+      "adult": false,
+      "priority": 1
+    }
+  },
+  {
+    "before": {
+      "id": 70,
+      "question": "What household task do you actually enjoy or find relaxing?",
+      "category": "habits",
+      "adult": false
+    },
+    "after": {
+      "id": 70,
+      "question": "Do you have any pets? What are their names?",
+      "category": "habits",
+      "adult": false,
+      "priority": 1
+    }
+  },
+  {
+    "before": {
+      "id": 73,
+      "question": "What’s your favorite food?",
+      "category": "favorites",
+      "adult": false
+    },
+    "after": {
+      "id": 73,
+      "question": "What’s your favorite food?",
+      "category": "favorites",
+      "adult": false,
+      "priority": 1
+    }
+  },
+  {
+    "before": {
+      "id": 99,
+      "question": "What was the first thing you saved up to buy yourself?",
+      "category": "experience",
+      "adult": false
+    },
+    "after": {
+      "id": 99,
+      "question": "Where did you grow up? A general area is fine.",
+      "category": "experience",
+      "adult": false,
+      "priority": 1
+    }
+  },
+  {
+    "before": {
+      "id": 105,
+      "question": "What was your favorite activity when you were younger?",
+      "category": "experience",
+      "adult": false
+    },
+    "after": {
+      "id": 105,
+      "question": "What was your favorite childhood game or toy?",
+      "category": "experience",
+      "adult": false
+    }
+  },
+  {
+    "before": {
+      "id": 116,
+      "question": "What's a small luxury you think is worth the money?",
+      "category": "favorites",
+      "adult": false
+    },
+    "after": {
+      "id": 116,
+      "question": "What's your favorite pizza topping?",
+      "category": "favorites",
+      "adult": false
+    }
+  },
+  {
+    "before": {
+      "id": 120,
+      "question": "What’s your favorite animal?",
+      "category": "favorites",
+      "adult": false
+    },
+    "after": {
+      "id": 120,
+      "question": "What’s your favorite animal?",
+      "category": "favorites",
+      "adult": false,
+      "priority": 1
+    }
+  },
+  {
+    "before": {
+      "id": 122,
+      "question": "What’s your preferred way to spend a long car ride?",
+      "category": "favorites",
+      "adult": false
+    },
+    "after": {
+      "id": 122,
+      "question": "What's your favorite sport to play or watch, if any?",
+      "category": "favorites",
+      "adult": false,
+      "priority": 1
+    }
+  },
+  {
+    "before": {
+      "id": 151,
+      "question": "What kind of room or lighting helps you relax?",
+      "category": "favorites",
+      "adult": false
+    },
+    "after": {
+      "id": 151,
+      "question": "What's your favorite type of cake?",
+      "category": "favorites",
+      "adult": false
+    }
+  },
+  {
+    "before": {
+      "id": 156,
+      "question": "What’s your favorite snack or candy?",
+      "category": "favorites",
+      "adult": false
+    },
+    "after": {
+      "id": 156,
+      "question": "What’s your favorite snack or candy?",
+      "category": "favorites",
+      "adult": false,
+      "priority": 1
+    }
+  },
+  {
+    "before": {
+      "id": 162,
+      "question": "What was your earliest experience of feeling accepted by a group?",
+      "category": "experience",
+      "adult": false
+    },
+    "after": {
+      "id": 162,
+      "question": "Did you grow up with any siblings?",
+      "category": "experience",
+      "adult": false,
+      "priority": 1
+    }
+  },
+  {
+    "before": {
+      "id": 166,
+      "question": "Are you more of a morning person or a night person?",
+      "category": "habits",
+      "adult": false
+    },
+    "after": {
+      "id": 166,
+      "question": "Are you more of a morning person or a night person?",
+      "category": "habits",
+      "adult": false,
+      "priority": 1
+    }
+  },
+  {
+    "before": {
+      "id": 178,
+      "question": "Do you like having a set bedtime or going to sleep whenever you're tired?",
+      "category": "habits",
+      "adult": false
+    },
+    "after": {
+      "id": 178,
+      "question": "What time zone are you in?",
+      "category": "habits",
+      "adult": false,
+      "priority": 1
+    }
+  },
+  {
+    "before": {
+      "id": 201,
+      "question": "What’s a sign that you have been spending too much time online?",
+      "category": "habits",
+      "adult": false
+    },
+    "after": {
+      "id": 201,
+      "question": "What languages do you speak?",
+      "category": "habits",
+      "adult": false,
+      "priority": 1
+    }
+  },
+  {
+    "before": {
+      "id": 202,
+      "question": "What’s a favorite smell from a particular season or holiday?",
+      "category": "favorites",
+      "adult": false
+    },
+    "after": {
+      "id": 202,
+      "question": "What's your favorite TV show?",
+      "category": "favorites",
+      "adult": false,
+      "priority": 1
+    }
+  },
+  {
+    "before": {
+      "id": 245,
+      "question": "What’s your favorite color?",
+      "category": "favorites",
+      "adult": false
+    },
+    "after": {
+      "id": 245,
+      "question": "What’s your favorite color?",
+      "category": "favorites",
+      "adult": false,
+      "priority": 1
+    }
+  },
+  {
+    "before": {
+      "id": 249,
+      "question": "What’s your favorite song or type of music?",
+      "category": "favorites",
+      "adult": false
+    },
+    "after": {
+      "id": 249,
+      "question": "What’s your favorite song or type of music?",
+      "category": "favorites",
+      "adult": false,
+      "priority": 1
+    }
+  },
+  {
+    "before": {
+      "id": 255,
+      "question": "What's a type of restaurant you would pick for a celebration?",
+      "category": "favorites",
+      "adult": false
+    },
+    "after": {
+      "id": 255,
+      "question": "What's your favorite ice cream flavor?",
+      "category": "favorites",
+      "adult": false
+    }
+  },
+  {
+    "before": {
+      "id": 256,
+      "question": "What’s your favorite game or hobby?",
+      "category": "favorites",
+      "adult": false
+    },
+    "after": {
+      "id": 256,
+      "question": "What’s your favorite game or hobby?",
+      "category": "favorites",
+      "adult": false,
+      "priority": 1
+    }
+  },
+  {
+    "before": {
+      "id": 321,
+      "question": "What’s your favorite drink?",
+      "category": "favorites",
+      "adult": false
+    },
+    "after": {
+      "id": 321,
+      "question": "What’s your favorite drink?",
+      "category": "favorites",
+      "adult": false,
+      "priority": 1
+    }
+  },
+  {
+    "before": {
+      "id": 331,
+      "question": "What’s your favorite movie or TV show?",
+      "category": "favorites",
+      "adult": false
+    },
+    "after": {
+      "id": 331,
+      "question": "What's your favorite movie of all time?",
+      "category": "favorites",
+      "adult": false,
+      "priority": 2
+    }
+  }
+]

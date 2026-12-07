@@ -1,0 +1,148 @@
+[
+  {
+    "before": {
+      "id": 29,
+      "question": "What would you consider too much checking up on each other online?",
+      "category": "trust",
+      "adult": false
+    },
+    "after": {
+      "id": 29,
+      "question": "What would you consider disrespectful in a relationship, even if it isn't cheating?",
+      "category": "trust",
+      "adult": false
+    }
+  },
+  {
+    "before": {
+      "id": 53,
+      "question": "What's something new you'd want us to try together online?",
+      "category": "romance",
+      "adult": false
+    },
+    "after": {
+      "id": 53,
+      "question": "What's something new you'd want us to try together?",
+      "category": "romance",
+      "adult": false
+    }
+  },
+  {
+    "before": {
+      "id": 110,
+      "question": "What's a spontaneous virtual date you'd actually say yes to?",
+      "category": "romance",
+      "adult": false
+    },
+    "after": {
+      "id": 110,
+      "question": "What's a style of clothing you find especially attractive on someone?",
+      "category": "romance",
+      "adult": false
+    }
+  },
+  {
+    "before": {
+      "id": 178,
+      "question": "Do you like keeping a regular time for calls or deciding day by day?",
+      "category": "habits",
+      "adult": false,
+      "priority": 0
+    },
+    "after": {
+      "id": 178,
+      "question": "Do you like music playing around the house, or do you prefer it quiet?",
+      "category": "habits",
+      "adult": false,
+      "priority": 0
+    }
+  },
+  {
+    "before": {
+      "id": 205,
+      "question": "What would make a virtual date feel more special than a normal call?",
+      "category": "romance",
+      "adult": false
+    },
+    "after": {
+      "id": 205,
+      "question": "Would you enjoy taking turns planning surprise dates for each other?",
+      "category": "romance",
+      "adult": false
+    }
+  },
+  {
+    "before": {
+      "id": 315,
+      "question": "If we agreed to be exclusive, how would you want us to handle someone flirting with either of us online?",
+      "category": "trust",
+      "adult": false
+    },
+    "after": {
+      "id": 315,
+      "question": "If we agreed to be exclusive, how would you want us to handle someone flirting with either of us?",
+      "category": "trust",
+      "adult": false
+    }
+  },
+  {
+    "before": {
+      "id": 318,
+      "question": "How do you feel about asking a partner before posting pictures of them online?",
+      "category": "trust",
+      "adult": false
+    },
+    "after": {
+      "id": 318,
+      "question": "How do you feel about a partner sharing pictures of you without asking first?",
+      "category": "trust",
+      "adult": false
+    }
+  },
+  {
+    "before": {
+      "id": 326,
+      "question": "Do you like falling asleep on calls, or would you rather end the call before sleeping?",
+      "category": "habits",
+      "adult": false,
+      "priority": 1
+    },
+    "after": {
+      "id": 326,
+      "question": "Would you enjoy cooking meals together, or would you rather take turns?",
+      "category": "habits",
+      "adult": false,
+      "priority": 1
+    }
+  },
+  {
+    "before": {
+      "id": 345,
+      "question": "What online habits would make you feel like a partner was giving you their full attention?",
+      "category": "future",
+      "adult": false
+    },
+    "after": {
+      "id": 345,
+      "question": "How do you feel about using phones when we're eating together?",
+      "category": "future",
+      "adult": false
+    }
+  },
+  {
+    "before": {
+      "id": 365,
+      "question": "What would make you feel ready to give a long-distance relationship a real chance?",
+      "category": "future",
+      "adult": false,
+      "priority": 1
+    },
+    "after": {
+      "id": 365,
+      "question": "What's something you think two people should figure out before moving in together?",
+      "category": "future",
+      "adult": false,
+      "priority": 1
+    }
+  }
+]
