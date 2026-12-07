@@ -26,3 +26,6 @@ Management activity now retains actor ID, timestamp, event label, configuration 
 
 ## v2.4 public vote count
 In vote mode both participants can see the aggregate count (0/2, 1/2, 2/2) on the question button. Because there are only two participants, each may infer whether the other voted from the count and their own action. The public UI does not identify voters or whether a vote came from the Uncomfortable button. Named logs retain opt-in sharing and reason-free behavior. Removing saved data removes stored votes and queues a component refresh.
+
+## v2.7 reset behavior
+Resetting questions changes their pool eligibility only; historical posts, permitted reply links, personal collections, skip events and consent remain. Existing owner/staff recycle grants control reset access. Reset logs include question IDs and counts, not private answers. Personal data deletion remains a separate participant-controlled action.

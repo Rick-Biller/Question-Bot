@@ -1,4 +1,22 @@
-# v2.5 — Menu, mentions and startup update (current)
+# v2.7 — Simpler personal menu and question resets (current)
+
+## Upgrade
+Back up the existing database, replace the source with this ZIP, redeploy one Railway worker, and reopen `/menu` or `/owner`. No new variables, schema migration or question seed changes. Preserve the existing database.
+
+## Personal navigation
+`/menu` has four main sections: My Questions, My Saved Items, My Progress, and Privacy & Data. My Questions opens direct buttons for all, answered, unanswered, uncomfortable, postponed and skipped/replaced posts, plus an explicit Export Answers action. Saved Items and My Favorites live under My Saved Items, alongside Save a Question. My Progress opens the progress report immediately. Privacy & Data contains reply tracking, skip-history sharing, owner collection access and personal-data deletion. The public My Menu button uses the same four sections, plus three shortcuts for the current question (This question, Favorite, Remember). Navigation stays in a private panel; exports remain deliberate downloads. Answer links and sharing rules are unchanged. If tracking is disabled, unanswered status is unknown, not proof of no answer.
+
+## Reset questions
+`/owner` → Questions → Reset Questions. Choose Questions opens a searchable, paginated multi-selection of used, enabled questions. Select one or more (selections persist across searches/pages), then Reset Selected and Confirm. Reset All Posted resets the eligible questions shown at confirmation. Confirmation snapshots the selected IDs so newly posted questions are not silently included. A single used question can also be reset from its management detail screen. The existing recycle permission controls access, so no staff reconfiguration is required.
+
+Reset clears the selected used flags and any resolved postponement hold. Previously posted messages, reply links, collections, skip/vote records, schedule days, category counts and settings stay intact. The questions re-enter the random pool subject to enabled category weights. Disabled and deleted questions are not restored. Unresolved replacements cannot be reset until resolved; pending delivery blocks reset until reconciled. Reset does not post or restart a schedule; if the schedule was exhausted, choose Resume (or start a new schedule if no days remain). Logs record the count and reset question IDs, not private answers. All of this is intentional, including the preservation of historical question occurrences after replay.
+
+## Verification
+179 local tests passed: 167 existing tests (updated assertions for the new navigation) and 12 new reset/menu regressions. Python compilation passed; seed files are byte-for-byte identical to v2.6. Tests use SQLite and Discord test doubles. Discord.py and psycopg are unavailable in the local runtime. Live Discord, mobile, desktop and PostgreSQL integration remain unverified. No deployment performed. In a private test channel, post two questions, save one, reset one, confirm it becomes available while the other stays used, verify history and collections, then reset all posted questions. Check permission denial for a participant without the recycle grant and ensure no additional public question is sent by reset itself.
+
+---
+
+# v2.5 — Menu, mentions and startup update (historical)
 
 ## Quick setup after upgrading
 Back up the existing database and redeploy the complete source with the same Railway variables and one worker. No schema reset or new variables. Reopen `/owner` or `/menu` to see the new navigation.
@@ -175,3 +193,8 @@ In `/owner` → Settings → Skip mode, enter `one` (either participant immediat
 ## v2.0 verification and upgrade
 Back up the existing database, replace the bot source, retain variables and database, and redeploy one worker. Run `/owner` to manage the bot. `/menu` and My Menu are personal only. Staff receive individual feature grants through `/owner` → Settings → Feature permissions; permission grants and owner collection access are owner-exclusive even if an old role has the legacy permissions grant. No new secrets, questions, schema changes or changes to consent.
 Local checks: 104 unit and simulated Discord interaction tests passed. Updated the previous mixed-home layout assertion and permission picker count for the intentional change. Real Discord command registration, mobile rendering, permissions and PostgreSQL are unverified. On Discord, test both commands as owner, participant and a role with one grant; switch between menus and use Home/Back, confirm no management sections appear in /menu, verify revoked access and consent, and ensure both commands reuse the same private panel.
+
+## v2.6: restrained heart theme
+- Pink and blue hearts are retained only on the personal and owner menu home titles, the public My Menu shortcut, and the default Question of the Day title. The existing customizable question title and previously posted messages are preserved.
+- Section buttons, subgroup titles, settings screens, form titles and the repeated dashboard heading use plain names. All button colors, navigation, permissions, scheduling and storage behavior are unchanged.
+- Upgrade: back up the existing database, redeploy the source, and reopen /menu or /owner. No new variables or database migration. 167 local tests passed, including four new theme-scope regressions; Python syntax compilation passed. Discord and PostgreSQL integration have not been live tested.

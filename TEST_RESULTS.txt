@@ -1,6 +1,3 @@
-v2.5 — local unittest results (mocked Discord, SQLite; no live integration)
-Command: python -m unittest discover -s tests -v
-
 test_add (test_core.Tests.test_add) ... ok
 test_balance_15 (test_core.Tests.test_balance_15) ... ok
 test_balance_180 (test_core.Tests.test_balance_180) ... ok
@@ -164,10 +161,24 @@ test_immediate_schedule_persists_and_pause_stops_delivery (test_v25.Scheduling.t
 test_now_before_daily_time_and_batch (test_v25.Scheduling.test_now_before_daily_time_and_batch) ... ok
 test_start_later_waits_until_configured_time (test_v25.Scheduling.test_start_later_waits_until_configured_time) ... ok
 test_start_now_counts_first_day_then_waits (test_v25.Scheduling.test_start_now_counts_first_day_then_waits) ... ok
+test_custom_title_survives_migration (test_v26.ThemeScope.test_custom_title_survives_migration) ... ok
+test_form_title_is_plain (test_v26.ThemeScope.test_form_title_is_plain) ... ok
+test_home_buttons_and_group_pages_are_plain (test_v26.ThemeScope.test_home_buttons_and_group_pages_are_plain) ... ok
+test_main_titles_and_default_question_title (test_v26.ThemeScope.test_main_titles_and_default_question_title) ... ok
+test_pending_and_queued_replacements_block_reset (test_v27.ResetCore.test_pending_and_queued_replacements_block_reset) ... ok
+test_reset_all_preserves_disabled_deleted_and_new_questions (test_v27.ResetCore.test_reset_all_preserves_disabled_deleted_and_new_questions) ... ok
+test_reset_persists_and_question_can_be_posted_again (test_v27.ResetCore.test_reset_persists_and_question_can_be_posted_again) ... ok
+test_reset_postponed_releases_hold_and_preserves_history (test_v27.ResetCore.test_reset_postponed_releases_hold_and_preserves_history) ... ok
+test_reset_selected_preserves_everything_except_rotation (test_v27.ResetCore.test_reset_selected_preserves_everything_except_rotation) ... ok
+test_confirmed_reset_records_action_and_keeps_schedule (test_v27.ResetExecute.test_confirmed_reset_records_action_and_keeps_schedule) ... ok
+test_unconfirmed_reset_does_not_mutate_or_log (test_v27.ResetExecute.test_unconfirmed_reset_does_not_mutate_or_log) ... ok
+test_all_reset_freezes_confirmed_ids_and_does_not_post (test_v27.ResetMenus.test_all_reset_freezes_confirmed_ids_and_does_not_post) ... ok
+test_personal_privacy_and_history_are_reachable_without_management (test_v27.ResetMenus.test_personal_privacy_and_history_are_reachable_without_management) ... ok
+test_reset_denied_without_permission (test_v27.ResetMenus.test_reset_denied_without_permission) ... ok
+test_reset_search_matches_id_and_text (test_v27.ResetMenus.test_reset_search_matches_id_and_text) ... ok
+test_reset_selection_persists_across_pages_and_cancel (test_v27.ResetMenus.test_reset_selection_persists_across_pages_and_cancel) ... ok
 
 ----------------------------------------------------------------------
-Ran 163 tests in 1.245s
+Ran 179 tests in 1.219s
 
 OK
-
-Python syntax compilation: passed.

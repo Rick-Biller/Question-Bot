@@ -260,9 +260,26 @@ def postpone(s,post,user,channel,participants,days,now):
     p['postponed']=True;p['replacement_requested']=True
     return 'queued'
 
+def reset_candidates(s):
+    """IDs of used, enabled questions that can safely re-enter rotation."""
+    queued={str(p['qid']) for p in s['posts'].values() if p.get('replacement_requested')}
+    pending=s.get('pending');eligible=[];blocked=[]
+    for key,q in s['questions'].items():
+        if not q['used'] or q['deleted']:continue
+        (blocked if not q['enabled'] or key in queued or pending else eligible).append(key)
+    return eligible,blocked
+
 def recycle_question(s,q):
-    if s.get('postponed',{}).get(str(q['id']),{}).get('post') in [k for k,p in s['posts'].items() if p.get('replacement_requested')]:return False
+    if str(q['id']) not in reset_candidates(s)[0]:return False
     s['postponed'].pop(str(q['id']),None);q['used']=False;return True
+
+def reset_questions(s,targets=None):
+    eligible,blocked=reset_candidates(s);requested=None if targets is None else {str(q) for q in targets}
+    chosen=[q for q in eligible if requested is None or q in requested]
+    for key in chosen:
+        s['postponed'].pop(key,None);s['questions'][key]['used']=False
+    skipped=len(blocked) if requested is None else len(requested-set(chosen))
+    return chosen,skipped
 
 def collection_access(s,viewer,target,owner,participants):
     viewer,target,owner=str(viewer),str(target),str(owner);people={str(x) for x in participants}

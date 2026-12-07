@@ -333,7 +333,7 @@ async def before_buttons():await client.wait_until_ready()
 
 ACTIONS={
  'Schedule':[('Start / restart','start','schedule'),('Extend','extend','schedule'),('Pause','pause','schedule'),('Resume','resume','schedule'),('Stop','stop','schedule'),('Posting schedule settings','timing','schedule'),('Resolve pending send','resolve','schedule')],
- 'Questions':[('Browse / search questions','browse','questions'),('Add question(s)','add','add'),('Edit question','edit','edit'),('Delete / disable / enable','toggle','delete'),('Recycle questions','recycle','recycle'),('Post random question','random','post'),('Post specific question','specific','post'),('Preview question','preview','questions'),('Export question pool','qexport','export'),('Import question pool','qimport','import')],
+ 'Questions':[('Browse / search questions','browse','questions'),('Add question(s)','add','add'),('Edit question','edit','edit'),('Delete / disable / enable','toggle','delete'),('Reset questions','recycle','recycle'),('Post random question','random','post'),('Post specific question','specific','post'),('Preview question','preview','questions'),('Export question pool','qexport','export'),('Import question pool','qimport','import')],
  'Skip History':[('Search skipped questions / votes','skip_history','skip_logs')],
  'Settings':[('Question balance','balance','balance'),('Skip mode','skip_mode','skip_settings'),('Channels','channels','channels'),('Appearance','appearance','appearance'),('Mentions','mentions','mentions'),('Test mentions','test_mentions','mentions'),('Feature permissions','grant','owner'),('Test posting','test','post'),('Activity logs','logs','logs')],
  'Collections':[('Save question or answer','bookmark','participant'),('Browse my saved items','collection','participant'),('Remove saved item','unbookmark','participant'),('Allow owner to see my collection','collection_share','participant')],
@@ -362,7 +362,7 @@ FIELDS={
 def can(i,p):return (i.guild_id==GUILD and i.user.id==OWNER) if p=='owner' else participant(i) if p=='participant' else skip_logs_allowed(i) if p=='skip_logs' else allowed(i,p)
 def dashboard(i):
     if not allowed(i,'dashboard'):return '**Get to Know Each Other**\nChoose a permitted feature.'
-    sc=s['schedule'];cfg=s['settings'];return f"**🩷Get to Know Each Other💙**\nStatus: {sc['status']}\nAvailable: {len(core.available(s))} | Posts: {len(s['posts'])}\nDays remaining: {sc['remaining']}\nDaily time: {cfg['time']} ({cfg['zone']})\nSkip mode: {cfg['skip_mode']}\nNext due date: {sc['due'] or 'Not scheduled'}\nPending send: {'yes' if s['pending'] else 'no'}"
+    sc=s['schedule'];cfg=s['settings'];return f"**Get to Know Each Other**\nStatus: {sc['status']}\nAvailable: {len(core.available(s))} | Posts: {len(s['posts'])}\nDays remaining: {sc['remaining']}\nDaily time: {cfg['time']} ({cfg['zone']})\nSkip mode: {cfg['skip_mode']}\nNext due date: {sc['due'] or 'Not scheduled'}\nPending send: {'yes' if s['pending'] else 'no'}"
 @client.tree.command(name='menu',description='Open your personal question menu',guild=discord.Object(id=GUILD))
 async def menu(i:discord.Interaction):
     await mobile.open_home(i)
@@ -535,9 +535,11 @@ async def execute(i,a,p,v,nav=None):
                 change=old!=(q['deleted'],q['enabled']);detail=f"Question #{q['id']} · {v[1].title()}"
             elif a=='recycle':
                 if v[1]!='CONFIRM':raise ValueError('Type CONFIRM')
-                targets=[q for q in s['questions'].values() if q['used'] and not q['deleted'] and (v[0]=='ALL' or q['id'] in ids(v[0]))]
-                n=sum(core.recycle_question(s,q) for q in targets)
-                out=f'Recycled {n} questions; queued replacements cannot be recycled yet.';detail=out;change=bool(n)
+                reset,skipped=core.reset_questions(s,None if v[0]=='ALL' else ids(v[0]))
+                out=f'Reset {len(reset)} question(s) back into the pool. {skipped} unavailable or already reset. History and schedule unchanged.'
+                if sc['status']=='exhausted' and reset:out+=' The schedule remains stopped for exhaustion; use Resume when ready.'
+                detail=out;change=bool(reset)
+                if reset:detail+=' Question IDs: '+', '.join(reset)
             elif a in ('random','specific'):
                 m=await post(False,int(v[0]) if a=='specific' else None);out=f'Posted: {m.jump_url}';detail=f"Question #{s['posts'][str(m.id)]['qid']} · Message {m.id}"
             elif a=='preview':change=False;out=s['questions'][str(int(v[0]))]['question']
@@ -638,7 +640,9 @@ async def execute(i,a,p,v,nav=None):
                 if event:await record(i.user.id,a,event)
                 else:await persist()
             if nav and a=='test' and v:await mobile.appearance(i,{**cfg,**draft},notice=out,deferred=True)
-            elif nav:await mobile.result(i,out,nav,file)
+            elif nav:
+                if a in ('recycle','privacy','skip_share','collection_share','forget','progress'):await mobile.result(i,out,nav,file,action=a)
+                else:await mobile.result(i,out,nav,file)
             else:await say(i,out,file=file)
         except Exception as e:
             mobile.log_failure('Action '+a,e)

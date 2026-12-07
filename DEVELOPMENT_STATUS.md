@@ -1,4 +1,28 @@
-# v2.5 current development status
+# v2.7 current development status
+
+| Feature | Status |
+|---|---|
+| Four-section personal menu and current-question shortcuts | Implemented; simulated UI tested |
+| Direct question history filters and saved item grouping | Simulated UI tested |
+| Reset one / selected / all posted questions | Implemented; core and simulated interaction tested |
+| Preserve history, reply links, saved collections, skips, schedule and weights | Core tested |
+| Search, page selection, cancel, explicit confirmation | Simulated UI tested |
+| Existing recycle permission and reset log | Tested |
+| Pending delivery and unresolved replacement protection | Tested |
+| SQLite persistence | Tested |
+| Tests | 179 passed (167 existing with navigation assertions updated; 12 new) |
+| Python compilation | Passed |
+| Question seed | 365, unchanged |
+| New Railway variables or schema migration | None |
+| Live Discord / mobile / desktop | Pending |
+| PostgreSQL | Pending |
+| Deployment | Not performed |
+
+Decisions: reset does not erase history or alter the schedule, does not re-enable disabled/deleted questions, and does not override category weights. Resetting a resolved postponed question clears its hold. Reset All Posted snapshots eligible IDs at confirmation. Existing `recycle` grants are reused. Pending sends must be resolved before resetting; unresolved replacements are excluded. An exhausted schedule can be resumed separately. Actual Discord.py/psycopg libraries are unavailable locally; simulated checks do not establish real-device behavior.
+
+---
+
+# v2.5 historical development status
 
 | Feature | Status |
 |---|---|
@@ -108,3 +132,7 @@ Known limitations: role pings need Discord channel/role permissions, and notific
 - Verified: 113/113 local tests (nine additional tests; previous interface assertions updated to match buttons), Python compilation passed. The v2.0 core.py and questions.json hashes are unchanged.
 - No new variables, schema migrations or question changes. Personal and owner access boundaries and single-active-panel behavior retained.
 - Pending: actual discord.py and PostgreSQL integration, Discord desktop, Android and iOS rendering and deployment. Tests use a Discord test double; no live deployment was performed.
+
+## v2.6: theme scope correction
+- Removed decorative hearts from routine menu labels, section headings, modal titles and the secondary dashboard heading. Retained the two home titles, My Menu shortcut and default question title. No changes to question data, permissions, persistence, or scheduling. Custom question titles are not overwritten.
+- 167 local tests passed (163 existing, with UI label expectations updated, and four new regression tests). Python syntax compilation passed. Real Discord rendering and PostgreSQL remain unverified. No deployment performed and no new variables.

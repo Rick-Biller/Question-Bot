@@ -51,9 +51,9 @@ class MobileTests(unittest.IsolatedAsyncioTestCase):
             await mobile.section(self.i,name)
             self.assertTrue(any(getattr(x,'label',None)=='Home' for x in self.i.screen['view'].children))
     async def test_owner_home_and_participant_restrictions(self):
-        self.assertEqual(len(mobile.home_view(self.i).children),10)
+        self.assertEqual(len(mobile.home_view(self.i).children),6)
         self.assertEqual(len(mobile.home_view(self.i,'owner').children),7)
-        v=mobile.home_view(Interaction(10));labels=[getattr(x,'label',None) for x in v.children];self.assertIn('🩷My Saved Items💙',labels);self.assertNotIn('🩷Settings💙',labels)
+        v=mobile.home_view(Interaction(10));labels=[getattr(x,'label',None) for x in v.children];self.assertIn('My Saved Items',labels);self.assertNotIn('Settings',labels)
     async def test_all_action_routes(self):
         for name,opts in self.b.ACTIONS.items():
             for _,a,_ in opts:
@@ -93,7 +93,7 @@ class MobileTests(unittest.IsolatedAsyncioTestCase):
         self.i.response.edit_message.assert_not_called()
         args=self.i.edit_original_response.call_args.kwargs;self.assertIn('My Menu',args['content']);v=args['view']
         labels=[getattr(x,'label',None) for x in v.children]
-        for l in ('This question','Favorite','Remember','My saved items','My favorites','Unanswered','Uncomfortable','Postponed','All my questions','My progress','Close'):
+        for l in ('This question','Favorite','Remember','My Questions','My Saved Items','My Progress','Privacy & Data','Close'):
             self.assertIn(l,labels)
         self.assertNotIn('Settings',labels);self.assertNotIn('View participant collection',labels)
     async def test_personal_hub_rejects_nonparticipant(self):
@@ -108,12 +108,16 @@ class MobileTests(unittest.IsolatedAsyncioTestCase):
     async def test_personal_hub_favorites_isolated_and_back(self):
         self.seed_post();core.bookmark(self.s,10,'1234','favorite');core.bookmark(self.s,9,'1234','remember')
         await mobile.personal_home(self.i,'1234',public=True);v=mobile.active_panel(self.i)[1]
-        await next(x for x in v.children if getattr(x,'label',None)=='My favorites').callback(self.i)
+        await next(x for x in v.children if x.label=='My Saved Items').callback(self.i)
+        await next(x for x in self.i.screen['view'].children if x.label=='My Favorites').callback(self.i)
         self.assertIn('0 results',self.i.screen['content'])
         await next(x for x in self.i.screen['view'].children if getattr(x,'label',None)=='Back').callback(self.i)
+        self.assertIn('My Saved Items',self.i.screen['content'])
+        await next(x for x in self.i.screen['view'].children if x.label=='Back').callback(self.i)
         self.assertIn('My Menu',self.i.screen['content'])
         other=Interaction(10);await mobile.personal_home(other,'1234',public=True);v=mobile.active_panel(other)[1]
-        await next(x for x in v.children if getattr(x,'label',None)=='My favorites').callback(other)
+        await next(x for x in v.children if x.label=='My Saved Items').callback(other)
+        await next(x for x in other.screen['view'].children if x.label=='My Favorites').callback(other)
         self.assertIn('1 results',other.screen['content'])
     async def test_personal_hub_save_current_question(self):
         self.seed_post();await mobile.personal_home(self.i,'1234',public=True);v=mobile.active_panel(self.i)[1]
@@ -196,7 +200,7 @@ class MobileTests(unittest.IsolatedAsyncioTestCase):
     async def test_split_home_owner_also_personal(self):
         for scope,groups in [('personal',mobile.PERSONAL_GROUPS),('owner',mobile.OWNER_GROUPS)]:
             v=mobile.home_view(self.i,scope)
-            self.assertEqual({x.label for x in v.children},{mobile.GROUPS[g] for g in groups}|{'Home','Close'}|({'My favorites','Saved items','Unanswered','Uncomfortable','Postponed','My progress'} if scope=='personal' else set()))
+            self.assertEqual({x.label for x in v.children},{mobile.GROUPS[g] for g in groups}|{'Home','Close'}|({'My Progress','Privacy & Data'} if scope=='personal' else set()))
         for name in mobile.PERSONAL_GROUPS:
             self.assertTrue(all(p=='participant' for _,_,p in self.b.ACTIONS[name]))
         for name in mobile.OWNER_GROUPS:
@@ -209,8 +213,8 @@ class MobileTests(unittest.IsolatedAsyncioTestCase):
     async def test_staff_has_only_granted_groups_and_actions(self):
         self.b.can=lambda i,p:i.guild_id==1 and (i.user.id==9 or i.user.id==10 and p in ('participant','schedule'))
         staff=Interaction(10);await mobile.open_home(staff,'owner');v=mobile.active_panel(staff)[1]
-        self.assertEqual({x.label for x in v.children},{'🩷Schedule💙','Home','Close'})
-        await next(x for x in v.children if x.label=='🩷Schedule💙').callback(staff)
+        self.assertEqual({x.label for x in v.children},{'Schedule','Home','Close'})
+        await next(x for x in v.children if x.label=='Schedule').callback(staff)
         self.assertEqual({x.label for x in staff.screen['view'].children},{'Start / restart','Extend','Pause','Resume','Stop','Posting settings','Recover failed post','Home','Close'})
         await mobile.route(staff,'Settings','balance');self.assertIn('Permission denied',staff.screen['content'])
         self.b.execute.assert_not_called()
@@ -220,21 +224,21 @@ class MobileTests(unittest.IsolatedAsyncioTestCase):
         j=Interaction();j.message=None;await mobile.open_home(j)
         self.b.say.assert_not_awaited();self.i.delete_original_response.assert_awaited_once();j.edit_original_response.assert_awaited_once()
         self.assertEqual(mobile.active_panel(j)[1].scope,'personal');self.assertFalse(await old.interaction_check(Interaction()))
-        self.assertEqual({x.label for x in mobile.active_panel(j)[1].children},{'🩷My Questions💙','🩷My Saved Items💙','Home','Close','My favorites','Saved items','Unanswered','Uncomfortable','Postponed','My progress'})
+        self.assertEqual({x.label for x in mobile.active_panel(j)[1].children},{'My Questions','My Saved Items','Home','Close','My Progress','Privacy & Data'})
 
     async def test_question_shortcut_switches_to_personal(self):
         self.seed_post();await mobile.open_home(self.i,'owner')
         j=Interaction();await mobile.personal_home(j,'1234',public=True)
         v=mobile.active_panel(j)[1];self.assertEqual(v.scope,'personal')
         await next(x for x in v.children if x.label=='Home').callback(j)
-        self.assertEqual({x.label for x in j.screen['view'].children},{'🩷My Questions💙','🩷My Saved Items💙','Home','Close','My favorites','Saved items','Unanswered','Uncomfortable','Postponed','My progress'})
+        self.assertEqual({x.label for x in j.screen['view'].children},{'My Questions','My Saved Items','Home','Close','My Progress','Privacy & Data'})
         self.b.say.assert_not_awaited();j.followup.send.assert_not_called()
 
     async def test_owner_result_home_stays_owner(self):
         await mobile.open_home(self.i,'owner');await mobile.result(self.i,'Saved','Settings')
         v=mobile.active_panel(self.i)[1];self.assertEqual(v.scope,'owner')
         await next(x for x in v.children if x.label=='Home').callback(self.i)
-        self.assertIn('🩷Settings💙',[x.label for x in self.i.screen['view'].children]);self.assertNotIn('🩷My Saved Items💙',[x.label for x in self.i.screen['view'].children])
+        self.assertIn('Settings',[x.label for x in self.i.screen['view'].children]);self.assertNotIn('My Saved Items',[x.label for x in self.i.screen['view'].children])
 
     async def test_collection_owner_permission_and_personal_sharing(self):
         self.b.can=lambda i,p:i.guild_id==1 and (i.user.id==9 or i.user.id==10 and p in ('participant','permissions','dashboard'))
@@ -252,7 +256,7 @@ class MobileTests(unittest.IsolatedAsyncioTestCase):
     async def test_personal_progress_back_stays_personal(self):
         await mobile.open_home(self.i);await mobile.result(self.i,'Progress','Our Answers')
         v=mobile.active_panel(self.i)[1];await next(x for x in v.children if x.label=='Home').callback(self.i)
-        self.assertNotIn('🩷Settings💙',[x.label for x in self.i.screen['view'].children])
+        self.assertNotIn('Settings',[x.label for x in self.i.screen['view'].children])
 
     def test_slash_registration_and_attachment_split(self):
         commands={}
@@ -269,12 +273,15 @@ class MobileTests(unittest.IsolatedAsyncioTestCase):
         try:
             for name,opts in self.b.ACTIONS.items():
                 await mobile.section(self.i,name)
-                views=[self.i.screen['view']]
+                views=[self.i.screen['view']];direct=[]
                 if name in mobile.SECTION_GROUPS:
                     root=views[0];views=[]
                     for button in root.children:
                         if button.label not in ('Home','Back','Close'):
-                            await button.callback(self.i);views.append(self.i.screen['view'])
+                            await button.callback(self.i)
+                            if name=='Questions' and button.label=='Reset Questions':
+                                route.assert_awaited_with(self.i,'Questions','recycle');direct.append('recycle')
+                            else:views.append(self.i.screen['view'])
                 more=next((x for x in views[0].children if getattr(x,'label','')=='More actions'),None)
                 if more:
                     await more.callback(self.i);views.append(self.i.screen['view'])
@@ -288,16 +295,17 @@ class MobileTests(unittest.IsolatedAsyncioTestCase):
                         if button.label not in ('Home','Back','Close','More actions','Previous actions'):
                             self.assertLessEqual(len(button.label),80)
                             await button.callback(self.i)
-                self.assertCountEqual([c.args[2] for c in route.await_args_list],[a for _,a,_ in opts])
+                self.assertCountEqual(direct+[c.args[2] for c in route.await_args_list],[a for _,a,_ in opts])
         finally:mobile.route=original
 
     async def test_direct_personal_home_buttons(self):
         self.seed_post();v=mobile.home_view(self.i)
-        for label,expected in [('My favorites','favorite'),('Saved items','remember'),('Unanswered','unanswered'),('Uncomfortable','uncomfortable'),('Postponed','postponed')]:
-            await next(x for x in v.children if x.label==label).callback(self.i)
+        for section,label,expected in [('My Saved Items','My Favorites','favorite'),('My Saved Items','Saved Items','remember'),('My Questions','Unanswered','unanswered'),('My Questions','Uncomfortable','uncomfortable'),('My Questions','Postponed','postponed')]:
+            await next(x for x in v.children if x.label==section).callback(self.i)
+            await next(x for x in self.i.screen['view'].children if x.label==label).callback(self.i)
             self.assertIn(expected.title(),self.i.screen['content'])
             self.assertEqual(self.i.screen['view'].scope,'personal')
-        await next(x for x in v.children if x.label=='My progress').callback(self.i)
+        await next(x for x in v.children if x.label=='My Progress').callback(self.i)
         self.b.execute.assert_awaited_with(self.i,'progress','participant',[],nav='Our Answers')
 
     async def test_question_browser_direct_open_and_filter(self):
@@ -425,9 +433,13 @@ class MobileTests(unittest.IsolatedAsyncioTestCase):
         self.s['consent']['9']=True;core.decline(self.s,1234,9,123)
         core.bookmark(self.s,9,'1234','favorite');core.bookmark(self.s,9,'1234','remember')
         self.i.message=types.SimpleNamespace(flags=types.SimpleNamespace(ephemeral=True),attachments=[object()])
-        for label in ('Postponed','Unanswered','Uncomfortable','My favorites','Saved items'):
+        for label in ('Postponed','Unanswered','Uncomfortable','My Favorites','Saved Items'):
             self.i.response.defer.reset_mock()
             v=mobile.home_view(self.i)
+            section='My Saved Items' if label in ('My Favorites','Saved Items') else 'My Questions'
+            await next(x for x in v.children if x.label==section).callback(self.i)
+            self.i.response.defer.reset_mock()
+            v=self.i.edit_original_response.call_args.kwargs['view']
             await next(x for x in v.children if x.label==label).callback(self.i)
             kw=self.i.edit_original_response.call_args.kwargs
             self.assertIn('1 results',kw['content']);self.assertEqual(kw['attachments'],[])
