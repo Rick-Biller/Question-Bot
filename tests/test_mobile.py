@@ -42,7 +42,10 @@ class Interaction:
     def screen(self):return self.response.edit_message.call_args.kwargs
 class MobileTests(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
-        self.s=core.fresh();self.b=types.SimpleNamespace(s=self.s,GUILD=1,OWNER=9,PEOPLE={9,10},ACTIONS=literal('ACTIONS'),FIELDS=literal('FIELDS'),can=lambda i,p:i.guild_id==1 and (i.user.id==9 or p=='participant'),participant=lambda i:i.guild_id==1 and i.user.id in (9,10),say=AsyncMock(),execute=AsyncMock(),dashboard=lambda i:'Home',link=lambda r:'https://discord.com/channels/1/'+str(r['channel'])+'/'+str(r['message']),no_mentions=None,client=types.SimpleNamespace(get_channel=lambda id:types.SimpleNamespace(permissions_for=lambda u:types.SimpleNamespace(view_channel=True))))
+        self.s=core.fresh();self.b=types.SimpleNamespace(s=self.s,GUILD=1,OWNER=9,PEOPLE={9,10},ACTIONS=literal('ACTIONS'),FIELDS=literal('FIELDS'),can=lambda i,p:i.guild_id==1 and (i.user.id==9 or p=='participant'),participant=lambda i:i.guild_id==1 and i.user.id in (9,10),say=AsyncMock(),execute=AsyncMock(),dashboard=lambda i:'Home',link=lambda r:'https://discord.com/channels/1/'+str(r['channel'])+'/'+str(r['message']),no_mentions=None,client=types.SimpleNamespace(get_channel=lambda id:types.SimpleNamespace(permissions_for=lambda u:types.SimpleNamespace(view_channel=True,read_message_history=True))))
+        env={'s':self.s,'core':core,'participant':self.b.participant,'lock':asyncio.Lock(),'channel':AsyncMock(return_value=self.b.client.get_channel(123)),'persist':AsyncMock()}
+        node=next(x for x in source.body if getattr(x,'name',None)=='save_collection_item');exec(compile(ast.Module(body=[node],type_ignores=[]),'bot.py','exec'),env)
+        self.b.save_collection_item=env['save_collection_item']
         mobile.bind(self.b);self.i=Interaction()
     def test_page_bounds(self):
         self.assertEqual(mobile.cut_page(list(range(9)),99),([8],2,3));self.assertEqual(mobile.cut_page([],3),([],0,1))
@@ -52,7 +55,7 @@ class MobileTests(unittest.IsolatedAsyncioTestCase):
             self.assertTrue(any(getattr(x,'label',None)=='Home' for x in self.i.screen['view'].children))
     async def test_owner_home_and_participant_restrictions(self):
         self.assertEqual(len(mobile.home_view(self.i).children),5)
-        self.assertEqual(len(mobile.home_view(self.i,'owner').children),7)
+        self.assertEqual(len(mobile.home_view(self.i,'owner').children),8)
         v=mobile.home_view(Interaction(10));labels=[getattr(x,'label',None) for x in v.children];self.assertIn('My Saved Items',labels);self.assertNotIn('Settings',labels)
     async def test_all_action_routes(self):
         for name,opts in self.b.ACTIONS.items():
@@ -93,7 +96,7 @@ class MobileTests(unittest.IsolatedAsyncioTestCase):
         self.i.response.edit_message.assert_not_called()
         args=self.i.edit_original_response.call_args.kwargs;self.assertIn('My Menu',args['content']);v=args['view']
         labels=[getattr(x,'label',None) for x in v.children]
-        for l in ('This question','Favorite','Remember','My Questions','My Saved Items','My Progress','Close'):
+        for l in ('This question','Favorite','Save','My Questions','My Saved Items','My Progress','Close'):
             self.assertIn(l,labels)
         self.assertNotIn('Settings',labels);self.assertNotIn('View participant collection',labels)
     async def test_personal_hub_rejects_nonparticipant(self):
@@ -122,7 +125,7 @@ class MobileTests(unittest.IsolatedAsyncioTestCase):
     async def test_personal_hub_save_current_question(self):
         self.seed_post();await mobile.personal_home(self.i,'1234',public=True);v=mobile.active_panel(self.i)[1]
         await next(x for x in v.children if getattr(x,'label',None)=='Favorite').callback(self.i)
-        self.b.execute.assert_awaited_with(self.i,'bookmark','participant',['favorite','1234',''],nav='Collections')
+        self.assertIn('favorite:1234:',self.s['collections']['9']);self.assertIn('Added to your favorites.',self.i.edit_original_response.call_args.kwargs['content'])
     async def test_personal_current_question_navigation(self):
         self.seed_post();await mobile.personal_home(self.i,'1234',public=True);v=mobile.active_panel(self.i)[1]
         await next(x for x in v.children if getattr(x,'label',None)=='This question').callback(self.i)

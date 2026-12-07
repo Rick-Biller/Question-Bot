@@ -190,8 +190,44 @@ test_only_selected_collections_and_replies_removed (test_v28.ResetHistory.test_o
 test_previously_recycled_history_can_be_reset (test_v28.ResetHistory.test_previously_recycled_history_can_be_reset) ... ok
 test_progress_report_is_formatted_and_honest (test_v28.ResetHistory.test_progress_report_is_formatted_and_honest) ... ok
 test_reset_replacement_preserves_other_post_closed_state (test_v28.ResetHistory.test_reset_replacement_preserves_other_post_closed_state) ... ok
+test_collection_isolation_and_owner_opt_in (test_v29.QuickCollections.test_collection_isolation_and_owner_opt_in) ... ok
+test_collection_remove_returns_to_list (test_v29.QuickCollections.test_collection_remove_returns_to_list) ... ok
+test_history_list_direct_actions (test_v29.QuickCollections.test_history_list_direct_actions) ... ok
+test_nonparticipant_and_reset_post_rejected (test_v29.QuickCollections.test_nonparticipant_and_reset_post_rejected) ... ok
+test_public_button_dispatch_validates_post_channel (test_v29.QuickCollections.test_public_button_dispatch_validates_post_channel) ... ok
+test_public_favorite_reuses_existing_panel (test_v29.QuickCollections.test_public_favorite_reuses_existing_panel) ... ok
+test_public_layout_and_preview_buttons (test_v29.QuickCollections.test_public_layout_and_preview_buttons) ... ok
+test_public_reply_saver_is_private_and_has_one_tap_save (test_v29.QuickCollections.test_public_reply_saver_is_private_and_has_one_tap_save) ... ok
+test_public_save_ack_and_private_confirmation (test_v29.QuickCollections.test_public_save_ack_and_private_confirmation) ... ok
+test_save_and_favorite_are_independent_and_idempotent (test_v29.QuickCollections.test_save_and_favorite_are_independent_and_idempotent) ... ok
+test_save_reply_requires_consent_and_author_sharing (test_v29.QuickCollections.test_save_reply_requires_consent_and_author_sharing) ... ok
+test_author_sharing_revocation (test_v30.OwnerAnswers.test_author_sharing_revocation) ... ok
+test_channel_permissions (test_v30.OwnerAnswers.test_channel_permissions) ... ok
+test_deleted_post_and_replies_not_shown (test_v30.OwnerAnswers.test_deleted_post_and_replies_not_shown) ... ok
+test_owner_home_only (test_v30.OwnerAnswers.test_owner_home_only) ... ok
+test_owner_home_opens_review_directly (test_v30.OwnerAnswers.test_owner_home_opens_review_directly) ... ok
+test_owner_must_be_participant (test_v30.OwnerAnswers.test_owner_must_be_participant) ... ok
+test_reply_pagination (test_v30.OwnerAnswers.test_reply_pagination) ... ok
+test_search_question_and_id (test_v30.OwnerAnswers.test_search_question_and_id) ... ok
+test_staff_cannot_review_even_with_full_grants (test_v30.OwnerAnswers.test_staff_cannot_review_even_with_full_grants) ... ok
+test_answered_list_opens_own_messages (test_v31.LiveHistory.test_answered_list_opens_own_messages) ... ok
+test_deleted_fetch_clears_record (test_v31.LiveHistory.test_deleted_fetch_clears_record) ... ok
+test_no_sharing_no_fetch (test_v31.LiveHistory.test_no_sharing_no_fetch) ... ok
+test_opt_in_routes (test_v31.LiveHistory.test_opt_in_routes) ... ok
+test_owner_chronological (test_v31.LiveHistory.test_owner_chronological) ... ok
+test_permission_recheck (test_v31.LiveHistory.test_permission_recheck) ... ok
+test_personal_only_and_inline (test_v31.LiveHistory.test_personal_only_and_inline) ... ok
+test_sensitive_sections_link_only (test_v31.LiveHistory.test_sensitive_sections_link_only) ... ok
+test_channel_member_and_consent (test_v31.Windows.test_channel_member_and_consent) ... ok
+test_delete_and_revocation (test_v31.Windows.test_delete_and_revocation) ... ok
+test_duplicates_and_personal_scope (test_v31.Windows.test_duplicates_and_personal_scope) ... ok
+test_legacy_consent_no_silent_expansion (test_v31.Windows.test_legacy_consent_no_silent_expansion) ... ok
+test_migration_and_no_text (test_v31.Windows.test_migration_and_no_text) ... ok
+test_persisted_tracking (test_v31.Windows.test_persisted_tracking) ... ok
+test_reset_stops_window (test_v31.Windows.test_reset_stops_window) ... ok
+test_window_and_order (test_v31.Windows.test_window_and_order) ... ok
 
 ----------------------------------------------------------------------
-Ran 192 tests in 1.507s
+Ran 228 tests in 1.807s
 
 OK

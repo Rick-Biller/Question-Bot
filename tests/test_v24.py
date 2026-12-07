@@ -40,9 +40,9 @@ class Views(unittest.IsolatedAsyncioTestCase):
         for mode in core.SKIP_MODES:
             v=self.e['DeclineView'](mode);b={x.label:x for x in v.children}
             self.assertEqual(b['🩷My Menu💙'].style,1);self.assertEqual(b['Uncomfortable to Answer'].style,4);self.assertEqual(b['Postpone Question'].style,2);self.assertNotIn('Keep Question',b)
-            self.assertEqual(len(v.children),4 if mode=='vote' else 3)
+            self.assertEqual(len(v.children),7 if mode=='vote' else 6)
             if mode=='vote':self.assertEqual(b['Vote Skip (0/2)'].style,3)
-            self.assertLessEqual(max(len(r['components']) for r in v.to_components()),2)
+            self.assertLessEqual(max(len(r['components']) for r in v.to_components()),3)
     def test_counts_and_duplicate_votes(self):
         self.assertEqual(self.view().vote_skip.label,'Vote Skip (0/2)')
         self.assertEqual(core.request_replacement(self.s,1,9,123,PEOPLE,'skip'),'waiting')

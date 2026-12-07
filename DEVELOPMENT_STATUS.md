@@ -1,3 +1,28 @@
+# v3.1 — Channel answer history (current)
+
+- Explicit per-participant expanded channel tracking, with legacy direct-only consent retained. Core groups normal messages and replies by actual question boundaries, including replacement/manual posts, and prevents reassignment after reset. Metadata only; no content archives.
+- Personal Answered list opens own messages directly. Owner review shows shared/authorized messages in time order, with short on-demand non-adult text previews and original links. Adult/intimacy and legacy direct-only answers are link-only. REST permission and content access require live verification. Gateway message content remains off; message cache disabled.
+- Deleted message cleanup through raw events and on-demand NotFound verification. No historical backfill; missed deletions may leave list counts until checked. Existing open panels require refresh. Full deleted-content archive not implemented.
+- 228 local tests passed (212 previous and 16 new); Python compilation passed. Question files unchanged. SQLite migration/persistence tested. Discord and PostgreSQL dependencies not installed locally; no live Discord, device, PostgreSQL or deployment tests performed. No Railway variable changes.
+
+---
+
+# v3.0 — Owner question and answer review (current)
+
+- Added a direct owner home button, searchable posted-question list, visible-reply filters, participant-grouped reply links and pagination.
+- Enforced owner/participant membership, channel view/history permissions and current reply tracking/sharing settings at each review.
+- 212 local tests passed (203 previous, 9 new); Python syntax compilation passed. Discord API/device and PostgreSQL live tests remain pending. No schema changes or new variables.
+- Review links point to original Discord messages; no automatic answer-text archival, relationship profiling or backfill. A link may be stale if a deletion occurred while offline.
+
+# v2.9 — Quick collection actions (current)
+
+- Direct public Save, Favorite and Save Reply buttons; private idempotent save confirmation and removal, with no public personal state.
+- Direct per-result save/favorite/remove in personal question and collection lists; private reply picker retains the current list.
+- Existing participant checks, channel visibility, sharing consent, owner-only cross-collection access, state lock and persistence retained. No changes to seed or schema.
+- Local verification: 203 tests passed (192 prior tests with UI expectations updated, 11 new); syntax compilation passed. Live Discord and PostgreSQL testing pending. No deployment or new variables.
+
+---
+
 # v2.8 development status
 
 | Feature | Status |

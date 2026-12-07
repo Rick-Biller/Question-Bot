@@ -14,15 +14,15 @@ ENTRY_LOCKS={}
 
 PAGE_SIZE=4
 CATS={'favorites':'Favorites & basics','habits':'Personality & habits','experience':'Experiences','emotion':'Emotional needs','trust':'Trust & communication','romance':'Romance & attraction','intimacy':'Intimacy','future':'Future & compatibility'}
-GROUPS={'Schedule':'Schedule','Questions':'Questions','Our Answers':'My Questions','Collections':'My Saved Items','Skip History':'Skip History','Settings':'Settings','Owner Collections':'Participant Collections'}
+GROUPS={'Schedule':'Schedule','Questions':'Questions','Our Answers':'My Questions','Collections':'My Saved Items','Skip History':'Skip History','Settings':'Settings','Owner Collections':'Participant Collections','Owner Answers':'Questions & Answers'}
 SECTION_GROUPS={
  'Questions':{'Browse & edit':('browse','edit','preview'),'Add & organize':('add','toggle'),'Reset questions':('recycle',),'Post questions':('random','specific'),'Import & export':('qimport','qexport')},
  'Settings':{'Question settings':('balance','skip_mode'),'Appearance & testing':('appearance','test'),'Channels & mentions':('channels','mentions','test_mentions'),'Staff & logs':('grant','logs')},
  'Our Answers':{'Question history':('revisit','history','answers','clear_decline'),'Progress & exports':('progress','aexport'),'Answer settings':('privacy','skip_share','forget')},
 }
 
-BUTTON_ICONS={'My Questions':'💬','My Saved Items':'🔖','My Progress':'📊','All Questions':'📚','Answered':'✅','Unanswered':'❔','Uncomfortable':'🚩','Postponed':'🕒','Skipped / Replaced':'🔄','Export Answers':'📤','Saved Items':'🔖','My Favorites':'⭐','Save a Question':'➕','Answer Settings':'⚙️','Reply Tracking':'💬','Skip History Sharing':'📋','Owner Collection Access':'🔐','Delete My Saved Data':'🗑️','Schedule':'📅','Questions':'❓','Settings':'⚙️','Skip History':'📋','Participant Collections':'👥','Home':'🏠','Back':'↩️','Close':'✖️','Reset Questions':'🔄','Reset All Posted':'🗑️','Choose Questions':'📋','Search':'🔍','Favorite':'⭐','Remember':'🔖','This question':'💬','Browse & edit':'🔎','Add & organize':'🗂️','Post questions':'📨','Import & export':'📁','Question settings':'⚙️','Appearance & testing':'🎨','Channels & mentions':'🔔','Staff & logs':'🛡️','Start / restart':'▶️','Extend':'➕','Pause':'⏸️','Resume':'▶️','Stop':'⏹️','Test post':'🧪','Appearance':'🎨','Mentions':'🔔','Channels':'#️⃣','Reset Question':'🔄','Next':'➡️','Previous':'⬅️'}
-TITLE_ICONS={'My Questions':'💬','My Saved Items':'🔖','Answer Settings':'⚙️','My Progress':'📊','Schedule':'📅','Questions':'❓','Settings':'⚙️','Skip History':'📋','Participant Collections':'👥'}
+BUTTON_ICONS={'Questions & Answers':'💬','My Questions':'💬','My Saved Items':'🔖','My Progress':'📊','All Questions':'📚','Answered':'✅','Unanswered':'❔','Uncomfortable':'🚩','Postponed':'🕒','Skipped / Replaced':'🔄','Export Answers':'📤','Saved Items':'🔖','My Favorites':'⭐','Save a Question':'➕','Answer Settings':'⚙️','Reply Tracking':'💬','My Answers':'💬','View Answers':'💬','Skip History Sharing':'📋','Owner Collection Access':'🔐','Delete My Saved Data':'🗑️','Schedule':'📅','Questions':'❓','Settings':'⚙️','Skip History':'📋','Participant Collections':'👥','Home':'🏠','Back':'↩️','Close':'✖️','Reset Questions':'🔄','Reset All Posted':'🗑️','Choose Questions':'📋','Search':'🔍','Favorite':'⭐','Remember':'🔖','Save':'🔖','Save Reply':'💬','Remove Save':'🔖','Remove Favorite':'⭐','Save Reply Link':'🔖','Saved Items':'🔖','This question':'💬','Browse & edit':'🔎','Add & organize':'🗂️','Post questions':'📨','Import & export':'📁','Question settings':'⚙️','Appearance & testing':'🎨','Channels & mentions':'🔔','Staff & logs':'🛡️','Start / restart':'▶️','Extend':'➕','Pause':'⏸️','Resume':'▶️','Stop':'⏹️','Test post':'🧪','Appearance':'🎨','Mentions':'🔔','Channels':'#️⃣','Reset Question':'🔄','Next':'➡️','Previous':'⬅️'}
+TITLE_ICONS={'Questions & Answers':'💬','My Questions':'💬','My Saved Items':'🔖','Answer Settings':'⚙️','My Progress':'📊','Schedule':'📅','Questions':'❓','Settings':'⚙️','Skip History':'📋','Participant Collections':'👥'}
 def heading(title):return (TITLE_ICONS.get(title,'')+' '+title).strip()
 
 def button_color(label):
@@ -44,7 +44,7 @@ async def member_label(i,uid):
     return trim(name,80-len(suffix))+suffix
 
 PERSONAL_GROUPS=('Our Answers','Collections')
-OWNER_GROUPS=('Schedule','Questions','Skip History','Settings','Owner Collections')
+OWNER_GROUPS=('Schedule','Questions','Skip History','Settings','Owner Collections','Owner Answers')
 
 def bind(bot):
     global B
@@ -62,7 +62,9 @@ def trim(text,n=100):return str(text)[:n]
 def cut_page(rows,index,size=PAGE_SIZE):
     pages=max(1,math.ceil(len(rows)/size));index=max(0,min(index,pages-1));return rows[index*size:(index+1)*size],index,pages
 
-def group_allowed(i,name):return any(permitted(i,a) for _,a,_ in B.ACTIONS[name])
+def group_allowed(i,name):
+    if name=='Owner Answers' and not owner_review_allowed(i):return False
+    return any(permitted(i,a) for _,a,_ in B.ACTIONS[name])
 def owner_access(i):return i.guild_id==B.GUILD and (B.can(i,'dashboard') or any(group_allowed(i,k) for k in OWNER_GROUPS))
 def group_scope(name):return 'personal' if name in PERSONAL_GROUPS else 'owner'
 def panel_scope(i):
@@ -266,6 +268,7 @@ async def personal_area(i,area,back=None):
         listing('Saved Items','Collections','collection','remember',0,'collection')
         listing('My Favorites','Collections','collection','favorite',0,'collection')
         listing('Save a Question','Collections','posts','all',1,'bookmark')
+        desc+='\nTap Save or Favorite on any question to add it here.'
     elif area=='progress':
         title='My Progress';desc='View your question history and progress.'
         command('View Progress','Our Answers','progress',0)
@@ -286,7 +289,9 @@ def home_view(i,scope='personal'):
     else:
         for k in OWNER_GROUPS:
             if group_allowed(i,k):
-                async def cb(j,k=k):await section(j,k)
+                async def cb(j,k=k):
+                    if k=='Owner Answers':await owner_answer_history(j)
+                    else:await section(j,k)
                 v.button(GROUPS[k],cb,row=len(v.children)//2,style=discord.ButtonStyle.primary)
     v.nav(row=4);return v
 
@@ -357,7 +362,7 @@ async def section(i,name,page=0):
         async def previous(j):await section(j,name,page-1)
         v.button('More actions' if page+1<pages else 'Previous actions',more if page+1<pages else previous,3,discord.ButtonStyle.primary)
     v.nav(row=4)
-    descriptions={'Schedule':'Start, pause or change your posting schedule.','Questions':'Browse, edit or post questions.','Our Answers':'Revisit questions and manage your answer privacy.','Collections':'Save, revisit or remove your own items.','Skip History':'Review permitted skip and vote records.','Settings':'Configure the bot and staff access.','Owner Collections':'View participant collections with permission.'}
+    descriptions={'Schedule':'Start, pause or change your posting schedule.','Questions':'Browse, edit or post questions.','Our Answers':'Revisit questions and manage your answer privacy.','Collections':'Save, revisit or remove your own items.','Skip History':'Review permitted skip and vote records.','Settings':'Configure the bot and staff access.','Owner Collections':'View participant collections with permission.','Owner Answers':'Review posted questions and shared reply links.'}
     await display(i,f'**{heading(GROUPS[name])}**\n{descriptions[name]}' +(f'\nActions {page+1}/{pages}' if pages>1 else ''),v)
 
 async def result(i,text,nav,file=None,action=None):
@@ -432,6 +437,7 @@ async def route(i,name,a):
     if not any(x[1]==a for x in B.ACTIONS[name]) or not permitted(i,a):return await panel_error(i,'Permission denied.')
     cfg=B.s['settings'];u=str(i.user.id)
     if a=='recycle':return await reset_menu(i)
+    if a=='owner_answers':return await owner_answer_history(i)
     if a in ('browse','specific','preview','edit','toggle','recycle','revisit','history','collection','unbookmark','bookmark','answers','clear_decline','skip_history'):
         kind='pool' if a in ('browse','specific','preview','edit','toggle','recycle') else 'collection' if a in ('collection','unbookmark') else 'skip' if a=='skip_history' else 'posts'
         return await browse(i,name,kind,'all','',0,a)
@@ -474,10 +480,13 @@ async def route(i,name,a):
         v.nav(lambda j:personal_area(j,'privacy'));return await display(i,f"**Sharing**\nCurrently {'enabled' if B.s[key].get(u) else 'private'}. Choose your preference.",v)
     if a=='privacy':
         v=Panel(i)
-        for k,(label,vals) in enumerate([('Track privately',['yes','no']),('Track and share',['yes','yes']),('Disable & clear',['no','no'])]):
-            async def cb(j,vals=vals):await confirm(j,name,a,vals,'Apply this reply tracking setting?')
+        for k,(label,vals) in enumerate([('Track channel privately',['yes','no','channel']),('Track channel & share',['yes','yes','channel']),('Direct replies only (private)',['yes','no']),('Direct replies & share',['yes','yes']),('Disable & clear',['no','no'])]):
+            async def cb(j,vals=vals):
+                message='Enable tracking of every future message you send in the question channel, grouped by the latest question? Only message IDs are stored. Your text can be shown live to you'+(' and the owner participant' if vals[1]=='yes' else '')+' for non-adult questions. Do not send sensitive personal information. Deleted messages are not archived.' if len(vals)>2 else 'Apply this reply tracking setting?'
+                await confirm(j,name,a,vals,message)
             v.button(label,cb,k//2)
-        v.nav(lambda j:personal_area(j,'privacy'));return await display(i,'**Reply tracking**\nOpt in to save direct reply links. Disabling removes your saved data.',v)
+        status='Channel tracking' if B.s.get('channel_tracking',{}).get(str(i.user.id)) else 'Direct replies only' if B.s['consent'].get(str(i.user.id)) else 'Off'
+        v.nav(lambda j:personal_area(j,'privacy'));return await display(i,'**💬 Answer tracking**\nCurrent: '+status+'\nChannel tracking groups future normal messages and replies under the latest question. Your personal history shows only your own messages. Sharing permits owner review. No message text is stored; adult questions remain link-only. Disabling clears your saved tracking data.',v)
     if a=='aexport':return await confirm(i,name,a,[],'**Export reply links as CSV?**\nThis downloads a file. For normal browsing, use My questions.')
     if a=='forget':return await confirm(i,name,a,['DELETE'],'**Delete my saved data?**\nThis removes saved links, collections and skip choices.')
     if a in ('test','test_mentions'):return await run(i,name,a,[])
@@ -516,6 +525,114 @@ def rows_for(i,kind,filter,query,target=None):
     if kind=='skip':
         return [(str(n),r['question'],f"{r['action']} • {getattr(i.guild.get_member(int(r['user'])), 'display_name', r['user'])}",r) for n,r in enumerate(core.skip_history(s,i.user.id,query,target or '',filter)) if visible(i,r)]
     return []
+
+def owner_review_allowed(i):
+    # Management roles, even full-access staff, cannot use this review screen.
+    return i.guild_id==B.GUILD and i.user.id==B.OWNER and B.participant(i)
+
+def review_channel_visible(i,r):
+    ch=B.client.get_channel(int(r['channel']))
+    if not ch:return False
+    p=ch.permissions_for(i.user)
+    return bool(p.view_channel and getattr(p,'read_message_history',False))
+
+def review_replies(i,post):
+    if not owner_review_allowed(i) or not review_channel_visible(i,post):return []
+    # Only opted-in participant replies that were shared with the viewer.
+    return sorted((r for r in core.visible_replies(B.s,i.user.id,post['message'])
+        if r['user'] in {str(x) for x in B.PEOPLE} and B.s['consent'].get(r['user'])
+        and r['channel']==post['channel'] and review_channel_visible(i,r)),
+        key=lambda r:int(r['message']))
+
+def owner_review_rows(i,query='',filter='all'):
+    if not owner_review_allowed(i):return []
+    q=query.strip().casefold();rows=[]
+    for p in B.s['posts'].values():
+        if not review_channel_visible(i,p):continue
+        if q and q not in p['question'].casefold() and q not in (str(p['qid']),p['message']):continue
+        replies=review_replies(i,p)
+        if filter=='shared' and not replies:continue
+        if filter=='none' and replies:continue
+        rows.append((p,replies))
+    return sorted(rows,key=lambda row:int(row[0]['message']),reverse=True)
+
+async def owner_answer_history(i,query='',filter='all',index=0):
+    if not owner_review_allowed(i):return await panel_error(i,'Question & answer review is available only to the owner who is a participant.')
+    rows=owner_review_rows(i,query,filter);chunk,index,pages=cut_page(rows,index,3);v=Panel(i,'owner')
+    for n,(p,replies) in enumerate(chunk):
+        async def open_post(j,pid=p['message']):await owner_answer_detail(j,pid,query,filter,index)
+        v.button(f'View answers {n+1}',open_post,n)
+    async def prev(j):await owner_answer_history(j,query,filter,index-1)
+    async def nxt(j):await owner_answer_history(j,query,filter,index+1)
+    async def search(j):
+        async def submit(k,vals):await owner_answer_history(k,vals[0],filter)
+        await j.response.send_modal(Entry(j,'Search questions',[('Question words or ID',query,False,False)],submit))
+    async def choose_filter(j):
+        if not owner_review_allowed(j):return await panel_error(j,'Permission denied.')
+        fv=Panel(j,'owner')
+        async def picked(k,value):await owner_answer_history(k,query,value)
+        fv.choices([('All questions','all',filter=='all'),('With visible replies','shared',filter=='shared'),('No visible replies','none',filter=='none')],picked)
+        fv.nav(lambda k:owner_answer_history(k,query,filter,index));await display(j,'**Filter questions**',fv)
+    v.button('Previous',prev,3,disabled=index==0);v.button('Next',nxt,3,disabled=index+1>=pages);v.button('Search',search,3);v.button('Filter',choose_filter,3)
+    v.nav(lambda j:home(j,'owner'))
+    body='\n\n'.join(f'**{n+1}.** {trim(p["question"],240)}\nQuestion #{p["qid"]} · {len(replies)} visible reply(s)' for n,(p,replies) in enumerate(chunk)) or 'No matching posted questions.'
+    await display(i,f'**💬 Questions & Answers**\n{len(rows)} results · Page {index+1}/{pages}\n'+(f'Search: {trim(query,80)}\n' if query else '')+'\n'+body+'\n\nOnly opted-in, permitted messages are shown. No visible replies does not mean nobody answered.',v)
+
+async def answer_preview(i,r,owner=False):
+    # Production fetches live; test doubles may omit the fetch adapter.
+    fetch=getattr(B,'live_answer',None)
+    return await fetch(i,r,owner) if fetch else 'Open original message to read.'
+
+async def ack_history(i):
+    # Real panels must acknowledge before Discord message retrieval.
+    if getattr(getattr(i,'message',None),'flags',None) is not None and not i.response.is_done():
+        await i.response.defer(thinking=False)
+
+async def owner_answer_detail(i,pid,query='',filter='all',index=0,reply_page=0):
+    if not owner_review_allowed(i):return await panel_error(i,'Permission denied.')
+    post=B.s['posts'].get(str(pid))
+    if not post or not review_channel_visible(i,post):return await owner_answer_history(i,query,filter,index)
+    await ack_history(i)
+    replies=review_replies(i,post);chunk,reply_page,pages=cut_page(replies,reply_page,3);v=Panel(i,'owner')
+    v.add_item(discord.ui.Button(label='Open original question',url=B.link(post),row=0))
+    lines=[];last=None
+    for n,r in enumerate(chunk):
+        preview=await answer_preview(i,r,True)
+        if preview is None:continue
+        uid=r['user'];member=i.guild.get_member(int(uid));name=getattr(member,'display_name',None) or uid
+        if uid!=last:lines.append('**'+trim(name,70)+'**');last=uid
+        num=reply_page*3+n+1;lines.append(f'{num}. {preview} · [Open answer]({B.link(r)})')
+        v.add_item(discord.ui.Button(label=f'Open reply {num}',url=B.link(r),row=1+n//2))
+    async def prev(j):await owner_answer_detail(j,pid,query,filter,index,reply_page-1)
+    async def nxt(j):await owner_answer_detail(j,pid,query,filter,index,reply_page+1)
+    async def refresh(j):await owner_answer_detail(j,pid,query,filter,index,reply_page)
+    v.button('Previous',prev,3,disabled=reply_page==0);v.button('Next',nxt,3,disabled=reply_page+1>=pages);v.button('Refresh',refresh,3)
+    v.nav(lambda j:owner_answer_history(j,query,filter,index))
+    body='\n'.join(lines) or 'No visible replies. Tracking or sharing may be off, or messages are unavailable.'
+    total=len(review_replies(i,post))
+    await display(i,f'**💬 Question #{post["qid"]}**\n{trim(post["question"],350)}\n\n**Answers** · {total} visible · Page {reply_page+1}/{pages}\n{body}\n\nLive previews only; use Open answer for full text or link-only sections. No text archive.',v)
+
+async def personal_answer_detail(i,pid,back,index=0):
+    if not B.participant(i):return await panel_error(i,'Permission denied.')
+    post=B.s['posts'].get(str(pid))
+    if not post or not review_channel_visible(i,post):return await panel_error(i,'Question unavailable.')
+    await ack_history(i)
+    rows=core.personal_replies(B.s,i.user.id,pid);chunk,index,pages=cut_page(rows,index,3);v=Panel(i,'personal')
+    v.add_item(discord.ui.Button(label='Open original question',url=B.link(post),row=0))
+    lines=[]
+    for n,r in enumerate(chunk):
+        preview=await answer_preview(i,r)
+        if preview is None:continue
+        num=index*3+n+1
+        lines.append(f'**{num}.** {preview} · [Open message]({B.link(r)})')
+        v.add_item(discord.ui.Button(label=f'Open message {num}',url=B.link(r),row=1+n//2))
+    async def prev(j):await personal_answer_detail(j,pid,back,index-1)
+    async def nxt(j):await personal_answer_detail(j,pid,back,index+1)
+    async def refresh(j):await personal_answer_detail(j,pid,back,index)
+    v.button('Previous',prev,3,disabled=index==0);v.button('Next',nxt,3,disabled=index+1>=pages);v.button('Refresh',refresh,3);v.nav(back)
+    total=len(core.personal_replies(B.s,i.user.id,pid))
+    body='\n\n'.join(lines) or 'No tracked messages available. Enable channel tracking in Answer Settings for future messages.'
+    await display(i,f'**💬 My Answers**\n{trim(post["question"],350)}\n\n{total} of your messages · Page {index+1}/{pages}\n{body}\n\nOnly your own messages are shown. Live previews are not stored.',v)
 
 async def reset_menu(i):
     if not permitted(i,'recycle'):return await panel_error(i,'Permission denied.')
@@ -558,12 +675,14 @@ async def reset_confirm(i,selected,back=None):
     label=f'**Reset {len(targets)} Question(s)?**\nThis permanently clears their bot posts, saved references, tracked answers, skip/vote history and progress. Bot messages are queued for deletion; participant messages remain. Enabled questions return to the pool. Schedule dates and remaining days stay unchanged.'
     await confirm(i,'Questions','recycle',[','.join(targets),'CONFIRM'],label,back or reset_menu)
 
-async def browse(i,name,kind,filter='all',query='',index=0,action='browse',target=None,parent=None):
+async def browse(i,name,kind,filter='all',query='',index=0,action='browse',target=None,parent=None,notice=''):
     if not permitted(i,action):return await panel_error(i,'Permission denied.')
     if kind=='pool' and action in ('specific','recycle') and filter=='all':filter='available' if action=='specific' else 'used'
     try:rows=rows_for(i,kind,filter,query,target)
     except ValueError as e:return await display(i,str(e),home_view(i,group_scope(name)))
-    chunk,index,pages=cut_page(rows,index);v=Panel(i,group_scope(name))
+    shortcuts=kind=='posts' and permitted(i,'bookmark')
+    own_collection=kind=='collection' and action!='owner_collection' and (not target or str(target)==str(i.user.id))
+    chunk,index,pages=cut_page(rows,index,2 if shortcuts or own_collection else PAGE_SIZE);v=Panel(i,group_scope(name))
     async def reload(j,f=filter,q=query,n=index):await browse(j,name,kind,f,q,n,action,target,parent)
     async def choose(j,key):
         fresh=rows_for(j,kind,filter,query,target)
@@ -574,7 +693,25 @@ async def browse(i,name,kind,filter='all',query='',index=0,action='browse',targe
             r=next((r for r in fresh if original and r[3]==original[3]),None)
         if r is None:return await reload(j)
         await detail(j,name,kind,r,filter,query,index,action,target,parent=parent)
-    v.choices([(f'Open question {n+1}',r[0],False) for n,r in enumerate(chunk)],choose,columns=2)
+    if shortcuts or own_collection:
+        async def refresh(j,msg):await browse(j,name,kind,filter,query,index,action,target,parent,notice=msg)
+        for n,(key,_,_,record) in enumerate(chunk):
+            async def open_item(j,key=key):await choose(j,key)
+            if shortcuts and filter=='answered':
+                async def open_answers(j,key=key):await personal_answer_detail(j,key,reload)
+                v.button(f'My Answers {n+1}',open_answers,n)
+            else:v.button(f'Open question {n+1}',open_item,n)
+            if shortcuts:
+                for item_kind,label in [('remember','Save'),('favorite','Favorite')]:
+                    saved=is_saved(i,key,item_kind)
+                    async def change(j,key=key,item_kind=item_kind,saved=saved):
+                        await collection_change(j,key,item_kind,refresh,remove=saved)
+                    v.button(f'{"Remove " if saved else ""}{label} {n+1}',change,n,discord.ButtonStyle.danger if saved else discord.ButtonStyle.success)
+            else:
+                async def remove(j,record=record):
+                    await collection_change(j,record['post'],record['kind'],refresh,reply=record['reply'],remove=True)
+                v.button(f'Remove {n+1}',remove,n,discord.ButtonStyle.danger)
+    else:v.choices([(f'Open question {n+1}',r[0],False) for n,r in enumerate(chunk)],choose,columns=2)
     filters={'pool':[('All','all'),('Available','available'),('Used','used'),('Disabled','disabled')]+[(l,k) for k,l in CATS.items()], 'posts':[(x.title(),x) for x in ('all','answered','unanswered','uncomfortable','replaced','postponed','unknown')], 'collection':[(x.title(),x) for x in ('all','remember','favorite')], 'skip':[('All actions','all'),('Uncomfortable','uncomfortable'),('Vote skip','vote_skip'),('Vote keep','vote_keep'),('Undo','undo')] }[kind]
     async def pick_filter(j,f):await reload(j,f,query,0)
     async def filter_menu(j):
@@ -602,13 +739,51 @@ async def browse(i,name,kind,filter='all',query='',index=0,action='browse',targe
         async def all_recycle(j):await confirm(j,name,'recycle',['ALL','CONFIRM'],'Permanently clear all posted question records, associated saved references and tracked history? Bot messages will be queued for deletion.')
         v.button('Recycle all',all_recycle,3)
     v.nav(parent or (lambda j:personal_area(j,'saved' if name=='Collections' else 'questions')) if name in PERSONAL_GROUPS else parent or (lambda j:section(j,name)));body='\n'.join(f'**{n+1}.** {trim(r[1],250)}\n  {r[2]}' for n,r in enumerate(chunk)) or 'No matching questions.'
-    hint=''
+    hint='\nUse the matching numbered Save or Favorite button.' if shortcuts else '\nTap Remove to remove a saved item.' if own_collection else ''
     if kind=='posts' and filter=='unanswered' and not B.s['consent'].get(str(i.user.id)):
-        hint='\nReply tracking is off; use All or Unknown to see questions, or enable tracking in Answer Settings.'
+        hint+='\nAnswer tracking is off; use All or Unknown, or enable tracking in Answer Settings.'
     if kind=='collection' and target:
         if not i.response.is_done():await i.response.defer(thinking=False)
         hint+='\nCollection: '+await member_label(i,target)
-    await display(i,f'**{heading(GROUPS[name])}** · {filter.title()}\n{len(rows)} results · Page {index+1}/{pages}\n'+(f'Search: {trim(query,80)}\n' if query else '')+(f'Participant: <@{target}>\n' if kind=='skip' and target else '')+'\n'+body+hint,v)
+    await display(i,f'**{heading(GROUPS[name])}** · {filter.title()}\n{len(rows)} results · Page {index+1}/{pages}\n'+(f'Search: {trim(query,80)}\n' if query else '')+(f'Participant: <@{target}>\n' if kind=='skip' and target else '')+'\n'+body+hint+('\n\n'+notice if notice else ''),v)
+
+def is_saved(i,pid,kind,reply=None):
+    return f'{kind}:{pid}:{reply or ""}' in B.s['collections'].get(str(i.user.id),{})
+
+async def collection_change(i,pid,kind,refresh,reply=None,remove=False):
+    # Acknowledge before any database or Discord permission checks.
+    if not i.response.is_done():await i.response.defer(thinking=False)
+    try:notice=await B.save_collection_item(i,pid,kind,reply,remove)
+    except ValueError as e:notice='⚠ '+str(e)
+    await refresh(i,notice)
+
+async def quick_save_public(i,pid,kind):
+    entry=await begin_external(i)
+    async with ENTRY_LOCKS.setdefault(panel_key(i),asyncio.Lock()):
+        try:notice=await B.save_collection_item(i,pid,kind)
+        except ValueError as e:notice='⚠ '+str(e)
+        text,v=quick_collection_panel(i,pid,notice)
+        if entry:await finish_external(i,text,v,active_panel(i) or entry)
+        else:await finish_command(i,text,v)
+
+def quick_collection_panel(i,pid,notice=''):
+    p=B.s['posts'].get(pid);v=Panel(i,'personal')
+    if not p or not B.participant(i) or not visible(i,p):
+        v.nav(row=0);return 'Question unavailable.',v
+    async def reload(j,msg=''):
+        text,view=quick_collection_panel(j,pid,msg);await display(j,text,view,deferred=j.response.is_done())
+    for kind,label,remove_label,rr in [('remember','Save','Remove Save',0),('favorite','Favorite','Remove Favorite',0)]:
+        saved=is_saved(i,pid,kind)
+        async def change(j,kind=kind,saved=saved):await collection_change(j,pid,kind,reload,remove=saved)
+        v.button(remove_label if saved else label,change,rr,discord.ButtonStyle.danger if saved else discord.ButtonStyle.success)
+    async def replies(j):await answer_picker(j,'Collections',p,reload)
+    async def saved_list(j):await browse(j,'Collections','collection','remember',action='collection',parent=reload)
+    async def favorites(j):await browse(j,'Collections','collection','favorite',action='collection',parent=reload)
+    v.button('Save Reply',replies,1)
+    async def my_answers(j):await personal_answer_detail(j,pid,reload)
+    v.button('My Answers',my_answers,1);v.button('Saved Items',saved_list,2);v.button('My Favorites',favorites,2)
+    v.nav(row=3)
+    return '**Save & Favorite**\n'+trim(p['question'],500)+'\n'+('🔖 Saved' if is_saved(i,pid,'remember') else 'Not saved')+' · '+('⭐ Favorited' if is_saved(i,pid,'favorite') else 'Not favorited')+('\n\n'+notice if notice else ''),v
 
 async def detail(i,name,kind,row,filter='all',query='',index=0,action='browse',target=None,public=False,parent=None,back_override=None):
     if not permitted(i,action):return await panel_error(i,'Permission denied.')
@@ -635,30 +810,60 @@ async def detail(i,name,kind,row,filter='all',query='',index=0,action='browse',t
         act('Disable' if r['enabled'] else 'Enable','toggle',[key,'disable' if r['enabled'] else 'enable','CONFIRM'],1,'Change question availability?')
         act('Delete','toggle',[key,'delete','CONFIRM'],1,'Permanently delete this question from the pool?')
     elif kind=='posts':
-        body+='\n'+B.link(r)+'\nReply to the original message to answer.'
+        body+='\n'+B.link(r)+'\nUse the question channel to answer the latest question. Reply to the original message in direct-reply mode.'
         v.add_item(discord.ui.Button(label='Open question / reply',url=B.link(r),row=0))
-        act('Favorite','bookmark',['favorite',key,''],1);act('Remember question','bookmark',['remember',key,''],1)
+        async def toggle_item(j,kind,remove):
+            async def refresh(k,notice):
+                text,view=quick_collection_panel(k,key,notice);await display(k,text,view,deferred=True)
+            await collection_change(j,key,kind,refresh,remove=remove)
+        if permitted(i,'bookmark'):
+            favorited=is_saved(i,key,'favorite');saved=is_saved(i,key,'remember')
+            async def favorite(j):await toggle_item(j,'favorite',favorited)
+            async def save(j):await toggle_item(j,'remember',saved)
+            v.button('Remove Favorite' if favorited else 'Favorite',favorite,1)
+            v.button('Remove Save' if saved else 'Save',save,1)
         async def answers(j):await answer_picker(j,name,r,back)
-        v.button('Answers / save reply',answers,2);act('Clear uncomfortable','clear_decline',[key],2)
+        v.button('Save Reply',answers,2)
+        async def view_answers(j):await personal_answer_detail(j,key,back)
+        v.button('My Answers',view_answers,2);act('Clear uncomfortable','clear_decline',[key],2)
     elif kind=='collection':
         v.add_item(discord.ui.Button(label='Open saved message',url=B.link(r['reply_record'] or r),row=0))
-        if action!='owner_collection' and (not target or str(target)==str(i.user.id)):act('Remove','unbookmark',[key],1,'Remove this saved item?')
+        if action!='owner_collection' and (not target or str(target)==str(i.user.id)):
+            async def remove(j):
+                async def refresh(k,notice):await browse(k,name,kind,filter,query,index,action,target,parent,notice=notice)
+                await collection_change(j,r['post'],r['kind'],refresh,reply=r['reply'],remove=True)
+            v.button('Remove',remove,1)
     elif kind=='skip':
         body+=f"\nPressed by <@{r['user']}>\n{r['at'][:19]} UTC · {'Replaced' if r['replacement'] else 'Not replaced'}"
         v.add_item(discord.ui.Button(label='Open original question',url=B.link({'channel':r['channel'],'message':r['post']}),row=0))
     v.nav(back);await open_panel(i,body,v) if public else await display(i,body,v)
 
-async def answer_picker(i,name,post,back,index=0):
-    if not B.participant(i) or not visible(i,post):return await panel_error(i,'Unavailable.')
-    rows=[r for r in core.visible_replies(B.s,i.user.id,post['message']) if visible(i,r)];chunk,index,pages=cut_page(rows,index,3);v=Panel(i)
+async def open_reply_saver(i,pid):
+    post=B.s['posts'].get(pid)
+    if not B.participant(i) or not post or not visible(i,post):return await B.say(i,'Question unavailable.')
+    async def back(j):
+        text,v=quick_collection_panel(j,pid);await display(j,text,v)
+    await answer_picker(i,'Collections',post,back,public=True)
+
+async def answer_picker(i,name,post,back,index=0,notice='',public=False):
+    post=B.s['posts'].get(str(post['message']))
+    if not B.participant(i) or not post or not visible(i,post):return await panel_error(i,'Unavailable.')
+    rows=[r for r in core.visible_replies(B.s,i.user.id,post['message']) if visible(i,r)];chunk,index,pages=cut_page(rows,index,3);v=Panel(i,'personal')
     for n,r in enumerate(chunk):
         v.add_item(discord.ui.Button(label=f'Open reply {index*3+n+1}',url=B.link(r),row=n))
-        async def save(j,r=r):await run(j,name,'bookmark',['remember',post['message'],r['message']])
-        v.button('Remember',save,n)
+        saved=is_saved(i,post['message'],'remember',r['message'])
+        async def save(j,r=r,saved=saved):
+            async def refresh(k,msg):await answer_picker(k,name,post,back,index,msg)
+            await collection_change(j,post['message'],'remember',refresh,reply=r['message'],remove=saved)
+        v.button('Remove Save' if saved else 'Save',save,n,discord.ButtonStyle.danger if saved else discord.ButtonStyle.success)
     async def prev(j):await answer_picker(j,name,post,back,index-1)
     async def nxt(j):await answer_picker(j,name,post,back,index+1)
     v.button('Previous',prev,3,disabled=index==0);v.button('Next',nxt,3,disabled=index+1>=pages);v.nav(back)
-    await display(i,f'**Permitted answers**\n{trim(post["question"],500)}\nPage {index+1}/{pages} · {len(rows)} reply links\n'+'\n'.join(f'{index*3+n+1}. <@{r["user"]}>' for n,r in enumerate(chunk))+'\nOnly opted-in, permitted reply links appear here.',v)
+    lines='\n'.join(f'{index*3+n+1}. <@{r["user"]}> '+('· 🔖 Saved' if is_saved(i,post['message'],'remember',r['message']) else '') for n,r in enumerate(chunk))
+    hint='No permitted replies yet. Reply tracking and sharing must be enabled.' if not rows else 'Tap Save beside the reply you want.'
+    text=f'**Save a Reply**\n{trim(post["question"],500)}\nPage {index+1}/{pages} · {len(rows)} reply links\n'+lines+'\n'+hint+('\n\n'+notice if notice else '')
+    if public:await open_panel(i,text,v)
+    else:await display(i,text,v,deferred=i.response.is_done())
 
 async def personal_home(i,pid,public=False):
     # Public question interaction must create an ephemeral response, never edit the question.
@@ -669,13 +874,15 @@ async def personal_home(i,pid,public=False):
     async def back(j):await personal_home(j,pid)
     async def current(j):await daily(j,pid,public=False)
     v.button('This question',current,0,discord.ButtonStyle.primary)
-    async def save(j,kind):
-        # Re-use the normal permission, consent and channel checks in execute.
-        await run(j,'Collections','bookmark',[kind,pid,''])
+    async def save(j,kind,remove):
+        async def refresh(k,notice):
+            text,view=quick_collection_panel(k,pid,notice);await display(k,text,view,deferred=True)
+        await collection_change(j,pid,kind,refresh,remove=remove)
     if permitted(i,'bookmark'):
-        async def favorite(j):await save(j,'favorite')
-        async def remember(j):await save(j,'remember')
-        v.button('Favorite',favorite,0);v.button('Remember',remember,0)
+        favorited=is_saved(i,pid,'favorite');saved=is_saved(i,pid,'remember')
+        async def favorite(j):await save(j,'favorite',favorited)
+        async def remember(j):await save(j,'remember',saved)
+        v.button('Remove Favorite' if favorited else 'Favorite',favorite,0);v.button('Remove Save' if saved else 'Save',remember,0)
     personal_buttons(i,v,row=1,back=back)
     v.nav(row=4)
     body='**🩷My Menu💙**\nUse the quick actions for this question or open a personal section.\n**Current question:** '+trim(r['question'],500)

@@ -70,6 +70,28 @@ def post_body(p):
 def skip_logs_allowed(i):
     return participant(i) and allowed(i,'skip_logs')
 
+async def save_collection_item(i,pid,kind,reply=None,remove=False):
+    """Private bookmark mutation shared by public shortcuts and private panels."""
+    if not participant(i):raise ValueError('Only participants can save items.')
+    pid=str(pid);uid=str(i.user.id);reply=str(reply) if reply is not None else None
+    if kind not in ('remember','favorite') or (reply and kind!='remember'):raise ValueError('Invalid saved item type.')
+    async with lock:
+        post=s['posts'].get(pid)
+        if not post:raise ValueError('This question is no longer available.')
+        ch=await channel(post['channel'])
+        if not ch.permissions_for(i.user).view_channel:raise ValueError('Question channel unavailable.')
+        key=f'{kind}:{pid}:{reply or ""}'
+        items=s['collections'].get(uid,{})
+        if remove:
+            if key not in items:return 'Already removed.'
+            items.pop(key);await persist();return 'Removed from your collection.'
+        if reply:
+            if not s['consent'].get(uid) or not any(r['message']==reply and r['channel']==post['channel'] for r in core.visible_replies(s,uid,pid)):
+                raise ValueError('This reply is not available for saving.')
+        if key in items:return 'Already saved.' if kind=='remember' else 'Already favorited.'
+        core.bookmark(s,uid,pid,kind,reply);await persist()
+        return 'Saved to your collection.' if kind=='remember' else 'Added to your favorites.'
+
 class DeclineView(discord.ui.View):
     def __init__(self,mode='vote',preview=False,vote_count=0,closed=False):
         super().__init__(timeout=None)
@@ -101,6 +123,25 @@ class DeclineView(discord.ui.View):
     @discord.ui.button(label='Vote Skip',style=discord.ButtonStyle.success,custom_id='gtk:vote:skip:v1',row=0)
     async def vote_skip(self,i:discord.Interaction,button:discord.ui.Button):
         await self.handle(i,'skip')
+    @discord.ui.button(label='Save',emoji='🔖',style=discord.ButtonStyle.primary,custom_id='gtk:save:v1',row=2)
+    async def save_button(self,i:discord.Interaction,button:discord.ui.Button):
+        await self.quick_bookmark(i,'remember')
+    @discord.ui.button(label='Favorite',emoji='⭐',style=discord.ButtonStyle.success,custom_id='gtk:favorite:v1',row=2)
+    async def favorite_button(self,i:discord.Interaction,button:discord.ui.Button):
+        await self.quick_bookmark(i,'favorite')
+    @discord.ui.button(label='Save Reply',emoji='💬',style=discord.ButtonStyle.secondary,custom_id='gtk:save:reply:v1',row=2)
+    async def reply_save_button(self,i:discord.Interaction,button:discord.ui.Button):
+        if not participant(i) or not i.message or i.message.author.id!=client.user.id:
+            return await say(i,'Only participants can save bot question replies.')
+        p=s['posts'].get(str(i.message.id))
+        if not p or p['channel']!=str(i.channel_id):return await say(i,'This question is no longer available.')
+        await mobile.open_reply_saver(i,str(i.message.id))
+    async def quick_bookmark(self,i,kind):
+        if not participant(i) or not i.message or i.message.author.id!=client.user.id:
+            return await say(i,'Only participants can save bot questions.')
+        p=s['posts'].get(str(i.message.id))
+        if not p or p['channel']!=str(i.channel_id):return await say(i,'This question is no longer available.')
+        await mobile.quick_save_public(i,str(i.message.id),kind)
     async def handle(self,i,action):
         if not participant(i) or not i.message:return await say(i,'Only the two participants can use this button.')
         if i.message.author.id!=client.user.id:return await say(i,'This is not a bot question.')
@@ -268,7 +309,7 @@ async def post_replacement(original):
 class Client(discord.Client):
     def __init__(self):
         intents=discord.Intents.none();intents.guilds=True;intents.guild_messages=True
-        super().__init__(intents=intents,allowed_mentions=no_mentions);self.tree=app_commands.CommandTree(self)
+        super().__init__(intents=intents,allowed_mentions=no_mentions,max_messages=None);self.tree=app_commands.CommandTree(self)
     async def setup_hook(self):
         self.add_view(DeclineView())
         self.add_view(DeclineView(preview=True))
@@ -277,9 +318,10 @@ class Client(discord.Client):
         await self.tree.sync(guild=discord.Object(id=GUILD));ticker.start();button_refresh.start()
     async def on_ready(self):logging.info('Bot connected; guild restricted to %s',GUILD)
     async def on_message(self,m):
-        if not m.guild or m.guild.id!=GUILD or m.author.id not in PEOPLE or m.author.bot or not m.reference or not m.reference.message_id:return
+        if not m.guild or m.guild.id!=GUILD or m.author.id not in PEOPLE or m.author.bot or getattr(m,'webhook_id',None):return
+        if m.type not in (discord.MessageType.default,discord.MessageType.reply):return
         async with lock:
-            if core.add_reply(s,m.id,m.reference.message_id,m.author.id,m.channel.id):await persist()
+            if core.track_message(s,m.id,m.author.id,m.channel.id,PEOPLE,getattr(m.reference,'message_id',None)):await persist()
     async def on_raw_message_delete(self,p):
         if p.guild_id!=GUILD:return
         async with lock:
@@ -359,6 +401,7 @@ ACTIONS={
  'Settings':[('Question balance','balance','balance'),('Skip mode','skip_mode','skip_settings'),('Channels','channels','channels'),('Appearance','appearance','appearance'),('Mentions','mentions','mentions'),('Test mentions','test_mentions','mentions'),('Feature permissions','grant','owner'),('Test posting','test','post'),('Activity logs','logs','logs')],
  'Collections':[('Save question or answer','bookmark','participant'),('Browse my saved items','collection','participant'),('Remove saved item','unbookmark','participant'),('Allow owner to see my collection','collection_share','participant')],
  'Owner Collections':[('View participant collection','owner_collection','owner')],
+ 'Owner Answers':[('Browse posted questions','owner_answers','owner')],
  'Our Answers':[('Revisit my questions','revisit','participant'),('My progress','progress','participant'),('Consent / sharing','privacy','participant'),('Share my skip identity','skip_share','participant'),('Browse question history','history','participant'),('View answers by post','answers','participant'),('Export reply links','aexport','participant'),('Clear my uncomfortable choice','clear_decline','participant'),('Remove my saved data','forget','participant')]
 }
 FIELDS={
@@ -424,6 +467,36 @@ def attachment(name,txt):return discord.File(io.BytesIO(txt.encode('utf-8')),fil
 def page(items,n,limit=8):
     n=max(1,int(n or 1));return '\n'.join(items[(n-1)*limit:n*limit])[:1800] or 'No results on this page.'
 def link(r):return f"https://discord.com/channels/{GUILD}/{r['channel']}/{r['message']}"
+async def live_answer(i,r,owner_review=False):
+    """Fetch one authorized message on demand; never persist its text or log it."""
+    uid=str(i.user.id);mid=str(r['message'])
+    def authorized():
+        current=s['replies'].get(mid);p=s['posts'].get(r['post'])
+        return (participant(i) and current==r and p and p['channel']==r['channel'] and
+                s['consent'].get(uid) and s['consent'].get(r['user']) and
+                int(r['user']) in PEOPLE and (r['user']==uid or
+                (owner_review and i.user.id==OWNER and s['share'].get(r['user']))))
+    if not authorized():return None
+    try:
+        ch=await channel(r['channel'])
+        perms=ch.permissions_for(i.user)
+        if not (perms.view_channel and perms.read_message_history):return None
+        m=await ch.fetch_message(int(mid))
+        if str(m.author.id)!=r['user'] or m.author.bot or not authorized():return None
+        p=s['posts'][r['post']]
+        # Sensitive/adult question sections stay link-only. Do not copy attachments or message bodies into storage.
+        if p.get('adult') or p.get('category')=='intimacy' or not s.get('channel_tracking',{}).get(r['user']):return 'Open original message to read.'
+        text=m.content.strip()
+        if not text:return 'Open original message (text unavailable or attachment-only).'
+        text=discord.utils.escape_markdown(discord.utils.escape_mentions(text))
+        return text[:330]+('… [Open full message]' if len(text)>330 else '')
+    except discord.NotFound:
+        async with lock:
+            if s['replies'].get(mid)==r:
+                core.remove_answer(s,mid);await persist()
+        return None
+    except (discord.Forbidden,discord.HTTPException,ValueError):return None
+
 async def execute(i,a,p,v,nav=None):
     if not mobile.action_allowed(i,a,p):return await mobile.panel_error(i,'Permission denied.') if nav else await say(i,'Permission denied.')
     if not i.response.is_done():await i.response.defer(ephemeral=True,thinking=not (nav and i.message is not None))
@@ -622,7 +695,9 @@ async def execute(i,a,p,v,nav=None):
                 change=False;file=attachment('activity.json',json.dumps(s['logs'],indent=2));out='Management activity only.'
             elif a=='privacy':
                 if not yn(v[0]):queue_vote_refreshes(i.user.id);core.revoke(s,i.user.id);out='Tracking disabled; your saved links and collections removed.'
-                else:s['consent'][str(i.user.id)]=True;s['share'][str(i.user.id)]=yn(v[1]);out='Tracking enabled for future direct replies only. Message text is not copied. Sharing controls access to links.'
+                else:
+                    uid=str(i.user.id);s['consent'][uid]=True;s['share'][uid]=yn(v[1]);s['channel_tracking'][uid]=len(v)>2 and v[2]=='channel'
+                    out=('Channel answer tracking enabled for future messages after the latest question.' if s['channel_tracking'][uid] else 'Direct reply tracking enabled for future replies.')+' Only message references are stored. Owner review requires sharing.'
             elif a=='history':
                 change=False;items=[]
                 for p in reversed(list(s['posts'].values())):

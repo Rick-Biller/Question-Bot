@@ -15,7 +15,7 @@ SEED=Path(__file__).with_name('questions.json')
 def normalized(s):
     return ' '.join(re.findall(r'\w+',unicodedata.normalize('NFKC',s).casefold().replace('’',"'").replace("'",'')))
 def fresh():
-    return {'questions':{str(q['id']):dict(q,used=False,enabled=True,deleted=False) for q in json.loads(SEED.read_text())},'posts':{},'reset_cleanup':{},'replies':{},'declines':{},'skip_events':[],'skip_share':{},'collections':{},'collection_share':{},'postponed':{},'consent':{},'share':{},'grants':{},'logs':[], 'settings':{**presentation.DEFAULTS,'skip_mode':'one','weights':dict(DEFAULT_WEIGHTS),'days':30,'per_day':1,'time':'00:01','zone':'America/New_York','channel':0,'notify':0,'log_channel':0,'title':'🩷Question of the Day💙','color':'3478F6','mode':'embed','users':[],'roles':[]},'schedule':{'status':'stopped','remaining':0,'due':None,'sent':0,'counts':{},'last':None},'pending':None,'notice':None}
+    return {'questions':{str(q['id']):dict(q,used=False,enabled=True,deleted=False) for q in json.loads(SEED.read_text())},'posts':{},'reset_cleanup':{},'question_boundaries':{},'reset_boundaries':{},'channel_tracking':{},'replies':{},'declines':{},'skip_events':[],'skip_share':{},'collections':{},'collection_share':{},'postponed':{},'consent':{},'share':{},'grants':{},'logs':[], 'settings':{**presentation.DEFAULTS,'skip_mode':'one','weights':dict(DEFAULT_WEIGHTS),'days':30,'per_day':1,'time':'00:01','zone':'America/New_York','channel':0,'notify':0,'log_channel':0,'title':'🩷Question of the Day💙','color':'3478F6','mode':'embed','users':[],'roles':[]},'schedule':{'status':'stopped','remaining':0,'due':None,'sent':0,'counts':{},'last':None},'pending':None,'notice':None}
 
 class Store:
     """Single worker; SQLite on durable volume or PostgreSQL with a session advisory lock."""
@@ -43,8 +43,16 @@ def migrate(s):
     """Apply versioned seed changes without overwriting custom edits or post snapshots."""
     changed=False
     if 'declines' not in s:s['declines']={};changed=True
-    for key,default in [('reset_cleanup',{}),('skip_events',[]),('skip_share',{}),('collections',{}),('collection_share',{}),('postponed',{})]:
+    for key,default in [('reset_cleanup',{}),('reset_boundaries',{}),('channel_tracking',{}),('skip_events',[]),('skip_share',{}),('collections',{}),('collection_share',{}),('postponed',{})]:
         if key not in s:s[key]=default;changed=True
+    if 'question_boundaries' not in s:
+        s['question_boundaries']={}
+        for pid,post in s['posts'].items():
+            mark_boundary(s,post['channel'],pid)
+        for pid,record in s.get('reset_cleanup',{}).items():
+            mark_boundary(s,record['channel'],pid)
+            mark_reset_boundary(s,record['channel'],pid)
+        changed=True
     if 'skip_mode' not in s['settings']:s['settings']['skip_mode']='one';changed=True
     if s['settings'].get('title')=='💙 Question of the Day':s['settings']['title']='🩷Question of the Day💙';changed=True
     if 'weights' not in s['settings']:s['settings']['weights']=dict(DEFAULT_WEIGHTS);changed=True
@@ -210,6 +218,7 @@ def start(s,days,now,immediate=False):
 def commit_post(s,pending,message_id):
     q=s['questions'][str(pending['qid'])]; q['used']=True;s['postponed'].pop(str(q['id']),None)
     s['posts'][str(message_id)]={**pending,'message':str(message_id)}
+    mark_boundary(s,pending['channel'],message_id)
     if pending.get('replacement_for'):
         original=s['posts'][str(pending['replacement_for'])]
         original['replaced_by']=str(message_id);original.pop('replacement_requested',None)
@@ -220,13 +229,50 @@ def commit_post(s,pending,message_id):
             if sc['remaining']<=0:sc['status']='completed';s['notice']='Schedule complete. Open /owner → Schedule → Extend to continue.'
     s['pending']=None
 
+def mark_boundary(s,channel,mid):
+    boundaries=s.setdefault('question_boundaries',{});ch=str(channel);mid=str(mid)
+    if int(mid)>int(boundaries.get(ch,0)):boundaries[ch]=mid
+
+def mark_reset_boundary(s,channel,mid):
+    boundaries=s.setdefault('reset_boundaries',{});ch=str(channel);mid=str(mid)
+    if int(mid)>int(boundaries.get(ch,0)):boundaries[ch]=mid
+
+def track_message(s,mid,user,channel,participants,reference=None):
+    """Index opted-in participant message IDs only; never accept or store message bodies."""
+    uid,ch,mid=str(user),str(channel),str(mid)
+    if uid not in {str(p) for p in participants} or not s['consent'].get(uid):return False
+    if mid in s['replies']:return False
+    if s.get('channel_tracking',{}).get(uid):
+        if ch!=str(s['settings']['channel']):return False
+        # Use the latest boundary, including reset/deleted boundaries. Never fall back to an older question.
+        pid=s.get('question_boundaries',{}).get(ch)
+        if not pid:return False
+        if int(mid)<=int(pid):
+            # A queued event can arrive after a newer question commits. Use Discord ID ordering,
+            # but never guess across a reset boundary.
+            if int(mid)<=int(s.get('reset_boundaries',{}).get(ch,0)):return False
+            pid=max((k for k,p in s['posts'].items() if p['channel']==ch and int(k)<int(mid)),key=int,default=None)
+            if pid and int(pid)<=int(s.get('reset_boundaries',{}).get(ch,0)):return False
+        if not pid or pid not in s['posts']:return False
+        return add_reply(s,mid,pid,uid,ch)
+    # Legacy consent covers direct replies only; do not silently broaden it.
+    return bool(reference and add_reply(s,mid,reference,uid,ch))
+
+def remove_answer(s,mid):
+    mid=str(mid);removed=s['replies'].pop(mid,None) is not None
+    remove_bookmarks_for_message(s,mid)
+    return removed
+
+def personal_replies(s,user,post=None):
+    return sorted((r for r in visible_replies(s,user,post) if r['user']==str(user)),key=lambda r:int(r['message']))
+
 def add_reply(s,mid,post,user,channel):
     if str(post) not in s['posts'] or not s['consent'].get(str(user)):return False
     if s['posts'][str(post)]['channel']!=str(channel):return False
     s['replies'][str(mid)]={'post':str(post),'user':str(user),'channel':str(channel),'message':str(mid)};clear_decline(s,post,user);return True
 
 def revoke(s,user):
-    u=str(user);s['consent'].pop(u,None);s['share'].pop(u,None);s['skip_share'].pop(u,None)
+    u=str(user);s['consent'].pop(u,None);s.get('channel_tracking',{}).pop(u,None);s['share'].pop(u,None);s['skip_share'].pop(u,None)
     s['skip_events']=[e for e in s['skip_events'] if e['user']!=u]
     for p in s['posts'].values():p.get('skip_votes',{}).pop(u,None)
     removed=[k for k,v in s['replies'].items() if v['user']==u]
@@ -238,7 +284,7 @@ def revoke(s,user):
 def visible_replies(s,user,post=None):
     u=str(user)
     if not s['consent'].get(u):return []
-    return [r for r in s['replies'].values() if (post is None or r['post']==str(post)) and (r['user']==u or s['share'].get(r['user']))]
+    return [r for r in s['replies'].values() if (post is None or r['post']==str(post)) and s['consent'].get(r['user']) and (r['user']==u or s['share'].get(r['user']))]
 
 
 def set_weights(s,values):
@@ -280,6 +326,7 @@ def reset_questions(s,targets=None):
     removed={pid:p for pid,p in s['posts'].items() if str(p['qid']) in chosen}
     cleanup=s.setdefault('reset_cleanup',{})
     for pid,p in removed.items():
+        mark_boundary(s,p['channel'],pid);mark_reset_boundary(s,p['channel'],pid)
         cleanup[pid]={'channel':p['channel'],'attempts':0,'retry_at':None}
         s['posts'].pop(pid);s['declines'].pop(pid,None)
     removed_replies={mid for mid,r in s['replies'].items() if r['post'] in removed}
