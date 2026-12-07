@@ -160,7 +160,7 @@ class DeclineView(discord.ui.View):
             if s['settings']['log_channel'] and len(s['skip_events'])>before_events:
                 # General channel logs contain no question, identity, or intimate preference.
                 await notify('Question skip or vote activity recorded. Authorized participants can review permitted details in /owner → Skip History.',kind='log')
-            sharing='Your action is visible to authorized participants in Skip History.' if s['skip_share'].get(str(i.user.id)) else 'Named history is private unless you enable sharing in Skip History.'
+            sharing='Your action is visible to authorized participants in Skip History.' if s['skip_share'].get(str(i.user.id)) else 'Named history is private. You can change sharing in Data Controls.'
             if original.get('skip_mode')=='vote':sharing+=' Both participants can see the vote count.'
         await mobile.finish_external(i,text+' You never have to answer. '+sharing+' The schedule is unchanged.',UndoDecline(i,i.message.id),entry)
 
@@ -307,21 +307,28 @@ async def post_replacement(original):
 
 class Client(discord.Client):
     def __init__(self):
-        intents=discord.Intents.none();intents.guilds=True;intents.guild_messages=True
+        intents=discord.Intents.none();intents.guilds=True;intents.guild_messages=True;intents.message_content=True
         super().__init__(intents=intents,allowed_mentions=no_mentions,max_messages=None);self.tree=app_commands.CommandTree(self)
     async def setup_hook(self):
+        async with lock:
+            changed=core.initialize_owner_answers(s,OWNER,PEOPLE)
+            repaired=core.refresh_answer_scopes(s,PEOPLE)
+            if changed or repaired:await persist()
         self.add_view(DeclineView())
         self.add_view(DeclineView(preview=True))
         self.add_view(LegacyKeepView())
         view_refresh_queue.update(dict.fromkeys(reversed(s['posts'])))
         await self.tree.sync(guild=discord.Object(id=GUILD));ticker.start();button_refresh.start()
     async def on_ready(self):
-        logging.info('Bot v3.2 connected; guild restricted to %s; automatic answer tracking enabled for %s/%s participants',GUILD,sum(bool(s['consent'].get(str(u)) and s.get('channel_tracking',{}).get(str(u))) for u in PEOPLE),len(PEOPLE))
+        logging.info('Bot v3.3 ready; guild=%s question_channel=%s message_content=%s active_question=%s tracking=%s/%s',GUILD,s['settings']['channel'],self.intents.message_content,s.get('question_boundaries',{}).get(str(s['settings']['channel'])) in s['posts'],sum(bool(s['consent'].get(str(u)) and s.get('channel_tracking',{}).get(str(u))) for u in PEOPLE),len(PEOPLE))
     async def on_message(self,m):
         if not m.guild or m.guild.id!=GUILD or m.author.id not in PEOPLE or m.author.bot or getattr(m,'webhook_id',None):return
         if m.type not in (discord.MessageType.default,discord.MessageType.reply):return
         async with lock:
-            if core.track_message(s,m.id,m.author.id,m.channel.id,PEOPLE,getattr(getattr(m,'reference',None),'message_id',None)):await persist()
+            if core.track_message(s,m.id,m.author.id,m.channel.id,PEOPLE,getattr(getattr(m,'reference',None),'message_id',None)):
+                await persist()
+                # Operational signal only; never log text, author or message ID.
+                logging.info('Answer reference indexed successfully')
     async def on_raw_message_delete(self,p):
         if p.guild_id!=GUILD:return
         async with lock:
@@ -476,7 +483,8 @@ async def recover_answers(i,pid=None,owner_review=False):
     if not pid:return ''
     pid=str(pid);window=core.recovery_window(s,pid)
     users=core.recovery_users(s,pid,i.user.id,OWNER,PEOPLE,owner_review)
-    if not window or not users:return ''
+    if not window:return 'No recoverable question window. Check that this is a real posted question in the configured question channel.'
+    if not users:return ''
     ch_id,upper=window
     # Snapshot scope objects; revocation or configuration changes during IO invalidate the scan.
     scopes={u:s['answer_recovery'][u] for u in users}
@@ -511,7 +519,8 @@ async def recover_answers(i,pid=None,owner_review=False):
             if added or changed:await persist()
         if count>=100:return f'Recovered {added} message(s). Refresh to check the next 100 messages.'
         return f'Recovered {added} message(s).' if added else ''
-    except (discord.Forbidden,discord.HTTPException,ValueError):
+    except (discord.Forbidden,discord.HTTPException,ValueError) as exc:
+        logging.warning('Answer recovery failed: %s',type(exc).__name__)
         return 'Could not check channel history. Verify View Channel and Read Message History, then refresh.'
 
 async def live_answer(i,r,owner_review=False):
@@ -534,7 +543,7 @@ async def live_answer(i,r,owner_review=False):
         # Sensitive/adult question sections stay link-only. Do not copy attachments or message bodies into storage.
         if p.get('adult') or p.get('category')=='intimacy' or not s.get('channel_tracking',{}).get(r['user']):return 'Open original message to read.'
         text=m.content.strip()
-        if not text:return 'Open original message (text unavailable or attachment-only).'
+        if not text:return 'Text unavailable or attachment-only. Open original message. If ordinary text is missing, check Message Content Intent.'
         text=discord.utils.escape_markdown(discord.utils.escape_mentions(text))
         return text[:330]+('… [Open full message]' if len(text)>330 else '')
     except discord.NotFound:
@@ -702,7 +711,7 @@ async def execute(i,a,p,v,nav=None):
                 if not ch.permissions_for(ch.guild.me).embed_links:raise ValueError('Bot needs Embed Links')
                 for cid in channels[1:]:
                     if cid:await channel(cid)
-                cfg.update(channel=channels[0],notify=channels[1],log_channel=channels[2])
+                cfg.update(channel=channels[0],notify=channels[1],log_channel=channels[2]);core.refresh_answer_scopes(s,PEOPLE)
             elif a=='appearance':
                 draft=presentation.parse(v,cfg);presentation.render({**cfg,**draft,'question':'W'*500});cfg.update(draft)
             elif a=='mentions':
@@ -744,7 +753,8 @@ async def execute(i,a,p,v,nav=None):
                 if not yn(v[0]):queue_vote_refreshes(i.user.id);core.revoke(s,i.user.id);out='Tracking disabled; your saved links and collections removed.'
                 else:
                     uid=str(i.user.id)
-                    if len(v)>2 and v[2]=='channel':core.enable_channel_answers(s,uid,yn(v[1]))
+                    if len(v)>2 and v[2]=='profile':core.configure_answer_profile(s,uid,yn(v[1]))
+                    elif len(v)>2 and v[2]=='channel':core.enable_channel_answers(s,uid,yn(v[1]))
                     else:
                         s['consent'][uid]=True;s['share'][uid]=yn(v[1]);s['channel_tracking'][uid]=False;s.get('answer_recovery',{}).pop(uid,None)
                     out=('Automatic answers enabled. Existing messages in the current question can be recovered when you open Answered or My Answers; new messages are tracked automatically.' if s['channel_tracking'][uid] else 'Direct reply tracking enabled for future replies.')+' Only message references are stored. Owner review requires sharing.'
@@ -802,4 +812,8 @@ async def execute(i,a,p,v,nav=None):
 
 import sys
 mobile.bind(sys.modules[__name__])
-if __name__=='__main__':client.run(os.environ['DISCORD_TOKEN'],log_handler=None)
+if __name__=='__main__':
+    try:client.run(os.environ['DISCORD_TOKEN'],log_handler=None)
+    except discord.PrivilegedIntentsRequired:
+        logging.error('Message Content Intent is required: Developer Portal > Bot > Privileged Gateway Intents > Message Content Intent. Enable, save, and redeploy.')
+        raise

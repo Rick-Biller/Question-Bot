@@ -38,7 +38,12 @@ class ResetMenus(unittest.IsolatedAsyncioTestCase):
     async def test_reset_denied_without_permission(self):
         other=Interaction(10);await mobile.reset_menu(other);self.assertIn('Permission denied',other.screen['content']);self.b.execute.assert_not_called()
     async def test_personal_privacy_and_history_are_reachable_without_management(self):
-        root=mobile.home_view(self.i);self.assertEqual({x.label for x in root.children},{'My Questions','My Saved Items','My Progress','Home','Close'});await next(x for x in root.children if x.label=='My Questions').callback(self.i);self.assertEqual({x.label for x in self.i.screen['view'].children},{'All Questions','Answered','Unanswered','Uncomfortable','Postponed','Skipped / Replaced','Export Answers','Answer Settings','Enable Automatic Answers','Home','Back','Close'});await self.click('Answer Settings');self.assertTrue({'Reply Tracking','Skip History Sharing','Owner Collection Access','Delete My Saved Data'}<={x.label for x in self.i.screen['view'].children});await self.click('Reply Tracking');await self.click('Back');self.assertIn('Answer Settings',self.i.screen['content']);self.b.execute.assert_not_called()
+        root=mobile.home_view(self.i);self.assertEqual({x.label for x in root.children},{'My Questions','My Saved Items','My Progress','Home','Close'})
+        await next(x for x in root.children if x.label=='My Questions').callback(self.i)
+        self.assertEqual({x.label for x in self.i.screen['view'].children},{'All Questions','Answered','Unanswered','Uncomfortable','Postponed','Skipped / Replaced','Export Answers','Data Controls','Set Up Answers','Home','Back','Close'})
+        await self.click('Data Controls');self.assertTrue({'Change Sharing','Stop & Clear Records'}<={x.label for x in self.i.screen['view'].children})
+        await self.click('Change Sharing');await self.click('Back');self.assertIn('My Questions',self.i.screen['content']);self.b.execute.assert_not_called()
+
 
 class ResetExecute(unittest.IsolatedAsyncioTestCase):
     async def test_confirmed_reset_records_action_and_keeps_schedule(self):

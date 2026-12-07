@@ -275,6 +275,7 @@ class MobileTests(unittest.IsolatedAsyncioTestCase):
         route=AsyncMock();mobile.route=route
         try:
             for name,opts in self.b.ACTIONS.items():
+                if name in mobile.PERSONAL_GROUPS:continue  # Personal task groups covered by direct personal home and data-control tests.
                 await mobile.section(self.i,name)
                 views=[self.i.screen['view']];direct=[]
                 if name in mobile.SECTION_GROUPS:

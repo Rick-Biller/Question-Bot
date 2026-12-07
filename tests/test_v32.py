@@ -1,5 +1,5 @@
 """Regression coverage for auto answers and recovery of the current question."""
-import ast, asyncio, types, unittest, tempfile
+import ast, asyncio, types, unittest, tempfile, logging
 from pathlib import Path
 from unittest.mock import AsyncMock
 import core, test_mobile, test_v24
@@ -14,7 +14,7 @@ class Recovery(unittest.IsolatedAsyncioTestCase):
         class HTTPException(Exception):pass
         class Forbidden(HTTPException):pass
         self.fake=types.SimpleNamespace(HTTPException=HTTPException,Forbidden=Forbidden,Object=lambda id:types.SimpleNamespace(id=id),MessageType=types.SimpleNamespace(default=0,reply=19))
-        self.env=dict(s=self.s,participant=self.b.participant,PEOPLE={9,10},OWNER=9,channel=AsyncMock(return_value=self.ch),discord=self.fake,lock=asyncio.Lock(),core=core,persist=AsyncMock())
+        self.env=dict(s=self.s,participant=self.b.participant,PEOPLE={9,10},OWNER=9,channel=AsyncMock(return_value=self.ch),discord=self.fake,logging=logging,lock=asyncio.Lock(),core=core,persist=AsyncMock())
         node=next(x for x in test_mobile.source.body if getattr(x,'name',None)=='recover_answers');exec(compile(ast.Module(body=[node],type_ignores=[]),'bot.py','exec'),self.env);self.recover=self.env['recover_answers'];self.b.recover_answers=self.recover
     async def history(self,**kwargs):
         self.calls.append(kwargs)
@@ -49,7 +49,8 @@ class Recovery(unittest.IsolatedAsyncioTestCase):
     async def test_no_access_reports_problem(self):
         core.enable_channel_answers(self.s,9);self.ch.permissions_for=lambda u:types.SimpleNamespace(view_channel=True,read_message_history=False);self.assertIn('lack channel history',await self.recover(self.i));self.assertFalse(self.calls)
     async def test_setting_link_from_empty_screen(self):
-        await m.personal_answer_detail(self.i,self.pid,AsyncMock());v=self.i.screen['view'];await next(x for x in v.children if x.label=='Enable Automatic Answers').callback(self.i);v=self.i.screen['view'];await next(x for x in v.children if x.label=='Enable & Share with Owner').callback(self.i);self.assertIn('existing messages from the current question',self.i.screen['content']);await next(x for x in self.i.screen['view'].children if x.label=='Confirm').callback(self.i);self.b.execute.assert_awaited_once_with(self.i,'privacy','participant',['yes','yes','channel'],nav='Our Answers')
+        await m.personal_answer_detail(self.i,self.pid,AsyncMock());v=self.i.screen['view'];await next(x for x in v.children if x.label=='Set Up Answers').callback(self.i);v=self.i.screen['view'];self.assertIn('existing messages in the current question',self.i.screen['content']);await next(x for x in v.children if x.label=='Continue & Share').callback(self.i);self.b.execute.assert_awaited_once_with(self.i,'privacy','participant',['yes','yes','profile'],nav='Our Answers')
+
     async def test_saved_and_favorite_remain_no_reply_button(self):
         e=test_v24.env_for(self.s);self.assertEqual([x.label for x in e['DeclineView']().children if x.row==2],['Save','Favorite']);text,v=m.quick_collection_panel(self.i,self.pid);self.assertNotIn('Save Reply',[x.label for x in v.children]);self.assertIn('My Answers',[x.label for x in v.children])
     async def test_scope_persisted_sqlite(self):
@@ -67,6 +68,6 @@ class ProductionRoutes(unittest.IsolatedAsyncioTestCase):
     async def test_real_message_handler_indexes_normal_chat_and_excludes_bots(self):
         s=core.fresh();s['settings']['channel']=123;q=next(iter(s['questions'].values()));core.commit_post(s,dict(qid=q['id'],question=q['question'],category=q['category'],channel='123',scheduled=False,per_day=1),1234);core.enable_channel_answers(s,9)
         node=next(x for x in test_mobile.source.body if getattr(x,'name',None)=='Client');fn=next(x for x in node.body if getattr(x,'name',None)=='on_message')
-        env=dict(s=s,core=core,GUILD=1,PEOPLE={9,10},discord=types.SimpleNamespace(MessageType=types.SimpleNamespace(default=0,reply=19)),lock=asyncio.Lock(),persist=AsyncMock());exec(compile(ast.Module(body=[fn],type_ignores=[]),'bot.py','exec'),env)
+        env=dict(s=s,core=core,logging=logging,GUILD=1,PEOPLE={9,10},discord=types.SimpleNamespace(MessageType=types.SimpleNamespace(default=0,reply=19)),lock=asyncio.Lock(),persist=AsyncMock());exec(compile(ast.Module(body=[fn],type_ignores=[]),'bot.py','exec'),env)
         def message(mid,uid=9,bot=False,ch=123):return types.SimpleNamespace(id=mid,guild=types.SimpleNamespace(id=1),channel=types.SimpleNamespace(id=ch),author=types.SimpleNamespace(id=uid,bot=bot),type=0)
         await env['on_message'](None,message(1235));await env['on_message'](None,message(1236,bot=True));await env['on_message'](None,message(1237,ch=456));await env['on_message'](None,message(1238,uid=10));self.assertEqual(set(s['replies']),{'1235'});env['persist'].assert_awaited_once()

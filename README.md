@@ -1,4 +1,21 @@
-# v3.2 — Automatic answer recovery (current)
+# v3.3 — Answer tracking repair and simplified setup (current)
+
+## Upgrade
+1. Back up your existing database; do not reset questions. In the Discord Developer Portal, open the application's Bot page and enable **Message Content Intent** under Privileged Gateway Intents. Save before deploying. Unlike v3.2, the client now requests this intent in its actual gateway configuration. If Discord rejects privileged intents, the bot logs a specific startup error rather than operating without text access.
+2. Replace the source with v3.3 and redeploy one Railway worker using the same variables and database. No new variables. The question channel must remain private, age-restricted, and allow the bot View Channel, Send Messages and Read Message History.
+3. The configured OWNER_ID, when one of PARTICIPANT_IDS, receives the owner's requested automatic answer profile once on upgrade. Their own tracking, sharing, collection access and skip sharing are initialized; later revocation is respected. Already-authorized channel tracking scopes are repaired when missing or when the question channel is configured. The other participant's private data is not silently opened to the owner. If their account needs setup, they use `/menu` → My Questions → Set Up Answers → Continue & Share (or Keep Personal). One choice enables automatic answers and sets the associated sharing options. Existing valid permissions are respected. No per-question or per-message consent or Save Reply button.
+4. Post a real question, send a normal message in the question channel, then open `/menu` → My Questions → Answered → My Answers. The owner can also open `/owner` → Questions & Answers. Current-window recovery retrieves accessible message references even if the gateway event was missed. If you are reviewing an older question, select that particular question to check its authorized window. Older windows before authorization or across a reset are not imported. Recovery is bounded at 100 channel messages per request; refresh for another page if indicated.
+
+## Troubleshooting
+- Railway startup should contain `Bot v3.3 ready` with `message_content=True`, the configured question channel, `active_question=True` when a tracked real question exists, and the number of tracking-enabled participants. A normal message that was indexed and committed produces `Answer reference indexed successfully` (no message body or author is logged). If this line is absent, check the question channel and actual participant IDs, whether the question is a real scheduled/manual question rather than Test Post, and the sender's tracking authorization. If startup is rejected, enable Message Content Intent and redeploy.
+- Text previews are read live for ordinary questions; adult/intimacy and legacy direct-only answers remain link-only. A blank/attachment-only or unavailable text preview includes a diagnostic. No permanent copy of deleted messages or bodies is made. Both personal and owner views respect current channel permissions.
+- Four individual settings and the Enable Automatic Answers label were removed from normal menus. My Questions → Data Controls offers a consolidated sharing choice and Stop & Clear Records, so each participant can exercise data deletion and opt out. No hidden collection access override, and no ECGC integration.
+
+See PRIVACY.md for the current data notice. This release is locally tested with simulated Discord transport and SQLite; production Discord, real discord.py runtime, PostgreSQL and Railway are not verified here.
+
+---
+
+# v3.2 — Automatic answer recovery (historical)
 
 ## Upgrade and one-time setup
 Back up the database, deploy this ZIP with existing variables and one Railway worker. No question changes. The startup log shows `Bot v3.2 connected` and the number of participants with automatic answer tracking enabled. In the Discord Developer Portal, keep Message Content Intent enabled for REST text previews. The gateway still requests guild/message events without the privileged content intent; no content cache is enabled. The private question channel must permit View Channel and Read Message History. No new Railway variables or commands.

@@ -15,7 +15,7 @@ SEED=Path(__file__).with_name('questions.json')
 def normalized(s):
     return ' '.join(re.findall(r'\w+',unicodedata.normalize('NFKC',s).casefold().replace('’',"'").replace("'",'')))
 def fresh():
-    return {'questions':{str(q['id']):dict(q,used=False,enabled=True,deleted=False) for q in json.loads(SEED.read_text())},'posts':{},'reset_cleanup':{},'question_boundaries':{},'reset_boundaries':{},'channel_tracking':{},'answer_recovery':{},'replies':{},'declines':{},'skip_events':[],'skip_share':{},'collections':{},'collection_share':{},'postponed':{},'consent':{},'share':{},'grants':{},'logs':[], 'settings':{**presentation.DEFAULTS,'skip_mode':'one','weights':dict(DEFAULT_WEIGHTS),'days':30,'per_day':1,'time':'00:01','zone':'America/New_York','channel':0,'notify':0,'log_channel':0,'title':'🩷Question of the Day💙','color':'3478F6','mode':'embed','users':[],'roles':[]},'schedule':{'status':'stopped','remaining':0,'due':None,'sent':0,'counts':{},'last':None},'pending':None,'notice':None}
+    return {'questions':{str(q['id']):dict(q,used=False,enabled=True,deleted=False) for q in json.loads(SEED.read_text())},'posts':{},'reset_cleanup':{},'question_boundaries':{},'reset_boundaries':{},'channel_tracking':{},'answer_recovery':{},'answer_profile':{},'replies':{},'declines':{},'skip_events':[],'skip_share':{},'collections':{},'collection_share':{},'postponed':{},'consent':{},'share':{},'grants':{},'logs':[], 'settings':{**presentation.DEFAULTS,'skip_mode':'one','weights':dict(DEFAULT_WEIGHTS),'days':30,'per_day':1,'time':'00:01','zone':'America/New_York','channel':0,'notify':0,'log_channel':0,'title':'🩷Question of the Day💙','color':'3478F6','mode':'embed','users':[],'roles':[]},'schedule':{'status':'stopped','remaining':0,'due':None,'sent':0,'counts':{},'last':None},'pending':None,'notice':None}
 
 class Store:
     """Single worker; SQLite on durable volume or PostgreSQL with a session advisory lock."""
@@ -43,7 +43,7 @@ def migrate(s):
     """Apply versioned seed changes without overwriting custom edits or post snapshots."""
     changed=False
     if 'declines' not in s:s['declines']={};changed=True
-    for key,default in [('reset_cleanup',{}),('reset_boundaries',{}),('channel_tracking',{}),('answer_recovery',{}),('skip_events',[]),('skip_share',{}),('collections',{}),('collection_share',{}),('postponed',{})]:
+    for key,default in [('reset_cleanup',{}),('reset_boundaries',{}),('channel_tracking',{}),('answer_recovery',{}),('answer_profile',{}),('skip_events',[]),('skip_share',{}),('collections',{}),('collection_share',{}),('postponed',{})]:
         if key not in s:s[key]=default;changed=True
     if 'question_boundaries' not in s:
         s['question_boundaries']={}
@@ -245,6 +245,38 @@ def enable_channel_answers(s,user,share=False):
         s.setdefault('answer_recovery',{})[uid]={'channel':ch,'floor':pid or '0','cursors':{}}
 
 
+
+def configure_answer_profile(s,user,share=False):
+    """A single explicit choice for automatic answers, owner review, collections and skip sharing."""
+    uid=str(user)
+    enable_channel_answers(s,uid,share)
+    s['collection_share'][uid]=bool(share)
+    s['skip_share'][uid]=bool(share)
+    s.setdefault('answer_profile',{})[uid]='shared' if share else 'private'
+
+
+def initialize_owner_answers(s,owner,participants):
+    """The owner requested automatic tracking of their own data in this release.
+    Never infer the other participant's consent or overwrite a later opt-out.
+    """
+    uid=str(owner)
+    if int(owner) not in participants or uid in s.get('answer_profile',{}):return False
+    configure_answer_profile(s,uid,True)
+    return True
+
+
+def refresh_answer_scopes(s,participants):
+    """Repair missing/old-channel scopes for already authorized channel tracking only."""
+    changed=False
+    ch=str(s['settings']['channel'])
+    for uid in map(str,participants):
+        if not s['consent'].get(uid) or not s['channel_tracking'].get(uid):continue
+        scope=s.get('answer_recovery',{}).get(uid)
+        if not scope or scope['channel']!=ch:
+            enable_channel_answers(s,uid,s['share'].get(uid,False));changed=True
+    return changed
+
+
 def recovery_window(s,pid):
     """Bounded known question interval. Do not reconstruct across a historic reset gap."""
     pid=str(pid);p=s['posts'].get(pid)
@@ -301,7 +333,7 @@ def add_reply(s,mid,post,user,channel):
     s['replies'][str(mid)]={'post':str(post),'user':str(user),'channel':str(channel),'message':str(mid)};clear_decline(s,post,user);return True
 
 def revoke(s,user):
-    u=str(user);s['consent'].pop(u,None);s.get('channel_tracking',{}).pop(u,None);s.get('answer_recovery',{}).pop(u,None);s['share'].pop(u,None);s['skip_share'].pop(u,None)
+    u=str(user);s.setdefault('answer_profile',{})[u]='off';s['consent'].pop(u,None);s.get('channel_tracking',{}).pop(u,None);s.get('answer_recovery',{}).pop(u,None);s['share'].pop(u,None);s['skip_share'].pop(u,None)
     s['skip_events']=[e for e in s['skip_events'] if e['user']!=u]
     for p in s['posts'].values():p.get('skip_votes',{}).pop(u,None)
     removed=[k for k,v in s['replies'].items() if v['user']==u]

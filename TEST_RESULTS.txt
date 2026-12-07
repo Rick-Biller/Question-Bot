@@ -241,8 +241,19 @@ test_reset_boundary_and_revocation (test_v32.Recovery.test_reset_boundary_and_re
 test_saved_and_favorite_remain_no_reply_button (test_v32.Recovery.test_saved_and_favorite_remain_no_reply_button) ... ok
 test_scope_persisted_sqlite (test_v32.Recovery.test_scope_persisted_sqlite) ... ok
 test_setting_link_from_empty_screen (test_v32.Recovery.test_setting_link_from_empty_screen) ... ok
+test_consolidated_choice_and_revoke (test_v33.Defaults.test_consolidated_choice_and_revoke) ... ok
+test_intents_requested_by_actual_constructor (test_v33.Defaults.test_intents_requested_by_actual_constructor) ... ok
+test_owner_defaults_only_once (test_v33.Defaults.test_owner_defaults_only_once) ... ok
+test_owner_not_participant (test_v33.Defaults.test_owner_not_participant) ... ok
+test_owner_opt_out_persists_across_sqlite_restart (test_v33.Defaults.test_owner_opt_out_persists_across_sqlite_restart) ... ok
+test_scope_repair_when_question_channel_configured (test_v33.Defaults.test_scope_repair_when_question_channel_configured) ... ok
+test_execute_combined_consent (test_v33.Flow.test_execute_combined_consent) ... ok
+test_message_handler_after_upgrade_persisted (test_v33.Flow.test_message_handler_after_upgrade_persisted) ... ok
+test_owner_upgrade_recovery_both_menus (test_v33.Flow.test_owner_upgrade_recovery_both_menus) ... ok
+test_recovered_normal_text_visible_in_both_menus (test_v33.Flow.test_recovered_normal_text_visible_in_both_menus) ... ok
+test_setup_button_removed_for_initialized_owner (test_v33.Flow.test_setup_button_removed_for_initialized_owner) ... ok
 
 ----------------------------------------------------------------------
-Ran 243 tests in 1.857s
+Ran 254 tests in 1.904s
 
 OK

@@ -1,4 +1,13 @@
-# v3.2 — Automatic answer recovery (current)
+# v3.3 — Automatic answer repair (current)
+
+- Fixed client configuration to request Message Content Intent. The previous client requested guild message events but not content. Added privileged intent startup error and safe operational logs for startup and committed answer references.
+- Added one-time owner-participant defaults explicitly requested by the owner, persistent opt-out marker, scope repair and consolidated participant setup. No automatic permission expansion for the other participant. Four separate controls replaced with a single Data Controls screen retaining a deletion path. Removed old Enable Automatic Answers label; non-authorized users still have one-time setup.
+- Existing automatic message grouping, recovery and current-window authorization boundaries remain. Ordinary messages in real question windows appear in personal and owner views; permitted text is fetched live. Save Reply remains removed. No new database variables; existing state migration adds an answer_profile map.
+- 254 local tests passed: 243 prior (some navigation expectations updated), 11 new. Tests exercise actual constructor with a fake Discord base, tracking defaults, consent isolation, persisted opt-out, channel repair, actual message callback, answer recovery, both menus and simulated live text. Python compilation passed, question pool unchanged. No real Discord API or PostgreSQL/Railway testing; deploy and verify with the documented startup/message-indexing logs.
+
+---
+
+# v3.2 — Automatic answer recovery (historical)
 
 - Removed Save Reply from real question/test layouts and personal question/collection shortcuts; preserved Save and Favorite. A legacy public button redirects to personal menu until refreshed.
 - Added direct one-time consent flow in My Questions and empty answer screens, with private/shared choices and a direct Open Answered result button. Consent persists privately; no management consent event.

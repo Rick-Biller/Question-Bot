@@ -59,7 +59,8 @@ class LiveHistory(unittest.IsolatedAsyncioTestCase):
     async def test_permission_recheck(self):
         self.ch.permissions_for=lambda u:types.SimpleNamespace(view_channel=False,read_message_history=True);self.assertIsNone(await self.b.live_answer(self.i,self.s['replies']['1235']));self.ch.fetch_message.assert_not_called()
     async def test_opt_in_routes(self):
-        await m.route(self.i,'Our Answers','privacy');labels=[x.label for x in self.i.screen['view'].children];self.assertIn('Track channel privately',labels);self.assertIn('Track channel & share',labels);await next(x for x in self.i.screen['view'].children if x.label=='Track channel & share').callback(self.i);self.assertIn('every future message',self.i.screen['content'])
+        await m.route(self.i,'Our Answers','privacy');labels=[x.label for x in self.i.screen['view'].children];self.assertIn('Keep Personal',labels);self.assertIn('Continue & Share',labels);self.assertIn('future messages',self.i.screen['content']);await next(x for x in self.i.screen['view'].children if x.label=='Continue & Share').callback(self.i);self.b.execute.assert_awaited_once_with(self.i,'privacy','participant',['yes','yes','profile'],nav='Our Answers')
+
 
     async def test_answered_list_opens_own_messages(self):
         await m.browse(self.i,'Our Answers','posts','answered',action='revisit');v=self.i.screen['view'];await next(x for x in v.children if x.label=='My Answers 1').callback(self.i);self.assertIn('Text 1235',self.i.screen['content']);self.assertNotIn('Text 1236',self.i.screen['content'])
