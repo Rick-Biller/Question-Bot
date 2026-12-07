@@ -6,6 +6,7 @@ from zoneinfo import ZoneInfo
 from collections import Counter
 from copy import deepcopy
 import presentation
+import archive
 CATEGORIES=('favorites','habits','experience','emotion','trust','romance','intimacy','future')
 PERMISSIONS=('dashboard','questions','add','edit','delete','recycle','post','schedule','appearance','mentions','channels','logs','import','export','permissions','skip_settings','skip_logs','balance')
 SKIP_MODES=('one','both','vote')
@@ -15,7 +16,7 @@ SEED=Path(__file__).with_name('questions.json')
 def normalized(s):
     return ' '.join(re.findall(r'\w+',unicodedata.normalize('NFKC',s).casefold().replace('’',"'").replace("'",'')))
 def fresh():
-    return {'questions':{str(q['id']):dict(q,used=False,enabled=True,deleted=False) for q in json.loads(SEED.read_text())},'posts':{},'reset_cleanup':{},'question_boundaries':{},'reset_boundaries':{},'channel_tracking':{},'answer_recovery':{},'answer_profile':{},'replies':{},'declines':{},'skip_events':[],'skip_share':{},'collections':{},'collection_share':{},'postponed':{},'consent':{},'share':{},'grants':{},'logs':[], 'settings':{**presentation.DEFAULTS,'skip_mode':'one','weights':dict(DEFAULT_WEIGHTS),'days':30,'per_day':1,'time':'00:01','zone':'America/New_York','channel':0,'notify':0,'log_channel':0,'title':'🩷Question of the Day💙','color':'3478F6','mode':'embed','users':[],'roles':[]},'schedule':{'status':'stopped','remaining':0,'due':None,'sent':0,'counts':{},'last':None},'pending':None,'notice':None}
+    return {'questions':{str(q['id']):dict(q,used=False,enabled=True,deleted=False) for q in json.loads(SEED.read_text())},'posts':{},'reset_cleanup':{},'question_boundaries':{},'reset_boundaries':{},'channel_tracking':{},'answer_recovery':{},'answer_profile':{},'answer_archive':{},'replies':{},'declines':{},'skip_events':[],'skip_share':{},'collections':{},'collection_share':{},'postponed':{},'consent':{},'share':{},'grants':{},'logs':[], 'settings':{**presentation.DEFAULTS,'skip_mode':'one','weights':dict(DEFAULT_WEIGHTS),'days':30,'per_day':1,'time':'00:01','zone':'America/New_York','channel':0,'notify':0,'log_channel':0,'title':'🩷Question of the Day💙','color':'3478F6','mode':'embed','users':[],'roles':[]},'schedule':{'status':'stopped','remaining':0,'due':None,'sent':0,'counts':{},'last':None},'pending':None,'notice':None}
 
 class Store:
     """Single worker; SQLite on durable volume or PostgreSQL with a session advisory lock."""
@@ -43,7 +44,7 @@ def migrate(s):
     """Apply versioned seed changes without overwriting custom edits or post snapshots."""
     changed=False
     if 'declines' not in s:s['declines']={};changed=True
-    for key,default in [('reset_cleanup',{}),('reset_boundaries',{}),('channel_tracking',{}),('answer_recovery',{}),('answer_profile',{}),('skip_events',[]),('skip_share',{}),('collections',{}),('collection_share',{}),('postponed',{})]:
+    for key,default in [('reset_cleanup',{}),('reset_boundaries',{}),('channel_tracking',{}),('answer_recovery',{}),('answer_profile',{}),('answer_archive',{}),('skip_events',[]),('skip_share',{}),('collections',{}),('collection_share',{}),('postponed',{})]:
         if key not in s:s[key]=default;changed=True
     if 'question_boundaries' not in s:
         s['question_boundaries']={}
@@ -320,7 +321,7 @@ def track_message(s,mid,user,channel,participants,reference=None):
     return bool(reference and add_reply(s,mid,reference,uid,ch))
 
 def remove_answer(s,mid):
-    mid=str(mid);removed=s['replies'].pop(mid,None) is not None
+    mid=str(mid);archive.deleted(s,mid);removed=s['replies'].pop(mid,None) is not None
     remove_bookmarks_for_message(s,mid)
     return removed
 
@@ -333,6 +334,7 @@ def add_reply(s,mid,post,user,channel):
     s['replies'][str(mid)]={'post':str(post),'user':str(user),'channel':str(channel),'message':str(mid)};clear_decline(s,post,user);return True
 
 def revoke(s,user):
+    archive.clear_user(s,user)
     u=str(user);s.setdefault('answer_profile',{})[u]='off';s['consent'].pop(u,None);s.get('channel_tracking',{}).pop(u,None);s.get('answer_recovery',{}).pop(u,None);s['share'].pop(u,None);s['skip_share'].pop(u,None)
     s['skip_events']=[e for e in s['skip_events'] if e['user']!=u]
     for p in s['posts'].values():p.get('skip_votes',{}).pop(u,None)
@@ -392,6 +394,7 @@ def reset_questions(s,targets=None):
         s['posts'].pop(pid);s['declines'].pop(pid,None)
     for scope in s.get('answer_recovery',{}).values():
         for pid in removed:scope.get('cursors',{}).pop(pid,None)
+    archive.clear_posts(s,removed)
     removed_replies={mid for mid,r in s['replies'].items() if r['post'] in removed}
     for mid in removed_replies:s['replies'].pop(mid,None)
     for uid,rows in s['collections'].items():

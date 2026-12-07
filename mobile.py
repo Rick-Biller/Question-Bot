@@ -21,7 +21,7 @@ SECTION_GROUPS={
  'Our Answers':{'Question history':('revisit','history','answers','clear_decline'),'Progress & exports':('progress','aexport')},
 }
 
-BUTTON_ICONS={'Data Administration':'🔐','Questions & Answers':'💬','My Questions':'💬','My Saved Items':'🔖','My Progress':'📊','All Questions':'📚','Answered':'✅','Unanswered':'❔','Uncomfortable':'🚩','Postponed':'🕒','Skipped / Replaced':'🔄','Export Answers':'📤','Saved Items':'🔖','My Favorites':'⭐','Save a Question':'➕','Answer Settings':'⚙️','Reply Tracking':'💬','My Answers':'💬','View Answers':'💬','Skip History Sharing':'📋','Owner Collection Access':'🔐','Delete My Saved Data':'🗑️','Schedule':'📅','Questions':'❓','Settings':'⚙️','Skip History':'📋','Participant Collections':'👥','Home':'🏠','Back':'↩️','Close':'✖️','Reset Questions':'🔄','Reset All Posted':'🗑️','Choose Questions':'📋','Search':'🔍','Favorite':'⭐','Remember':'🔖','Save':'🔖','Save Reply':'💬','Remove Save':'🔖','Remove Favorite':'⭐','Save Reply Link':'🔖','Saved Items':'🔖','This question':'💬','Browse & edit':'🔎','Add & organize':'🗂️','Post questions':'📨','Import & export':'📁','Question settings':'⚙️','Appearance & testing':'🎨','Channels & mentions':'🔔','Staff & logs':'🛡️','Start / restart':'▶️','Extend':'➕','Pause':'⏸️','Resume':'▶️','Stop':'⏹️','Test post':'🧪','Appearance':'🎨','Mentions':'🔔','Channels':'#️⃣','Reset Question':'🔄','Next':'➡️','Previous':'⬅️'}
+BUTTON_ICONS={'Privacy':'🔒','Data Administration':'🔐','Questions & Answers':'💬','My Questions':'💬','My Saved Items':'🔖','My Progress':'📊','All Questions':'📚','Answered':'✅','Unanswered':'❔','Uncomfortable':'🚩','Postponed':'🕒','Skipped / Replaced':'🔄','Export Answers':'📤','Saved Items':'🔖','My Favorites':'⭐','Save a Question':'➕','Answer Settings':'⚙️','Reply Tracking':'💬','My Answers':'💬','View Answers':'💬','Skip History Sharing':'📋','Owner Collection Access':'🔐','Delete My Saved Data':'🗑️','Schedule':'📅','Questions':'❓','Settings':'⚙️','Skip History':'📋','Participant Collections':'👥','Home':'🏠','Back':'↩️','Close':'✖️','Reset Questions':'🔄','Reset All Posted':'🗑️','Choose Questions':'📋','Search':'🔍','Favorite':'⭐','Remember':'🔖','Save':'🔖','Save Reply':'💬','Remove Save':'🔖','Remove Favorite':'⭐','Save Reply Link':'🔖','Saved Items':'🔖','This question':'💬','Browse & edit':'🔎','Add & organize':'🗂️','Post questions':'📨','Import & export':'📁','Question settings':'⚙️','Appearance & testing':'🎨','Channels & mentions':'🔔','Staff & logs':'🛡️','Start / restart':'▶️','Extend':'➕','Pause':'⏸️','Resume':'▶️','Stop':'⏹️','Test post':'🧪','Appearance':'🎨','Mentions':'🔔','Channels':'#️⃣','Reset Question':'🔄','Next':'➡️','Previous':'⬅️'}
 TITLE_ICONS={'Data Administration':'🔐','Questions & Answers':'💬','My Questions':'💬','My Saved Items':'🔖','Answer Settings':'⚙️','My Progress':'📊','Schedule':'📅','Questions':'❓','Settings':'⚙️','Skip History':'📋','Participant Collections':'👥'}
 def heading(title):return (TITLE_ICONS.get(title,'')+' '+title).strip()
 
@@ -239,11 +239,22 @@ async def panel_error(i,text):
     await display(i,'⚠ '+text,v)
 
 def personal_buttons(i,v,row=0,back=None):
-    for n,(label,area) in enumerate((('My Questions','questions'),('My Saved Items','saved'),('My Progress','progress'))):
+    for n,(label,area) in enumerate((('My Questions','questions'),('My Saved Items','saved'),('My Progress','progress'),('Privacy','notice'))):
         async def cb(j,area=area):
             if area=='progress':await run(j,'Our Answers','progress',[])
+            elif area=='notice':await privacy_notice(j,back)
             else:await personal_area(j,area,back)
         v.button(label,cb,row+n//2)
+
+def privacy_notice_text():
+    return ("**🔒 Privacy**\nBy using the bot, you agree to the owner's agreement for data access and use. "
+            "For data access, changes or deletion, contact the bot owner directly: **<@"+str(B.OWNER)+">**.")
+
+async def privacy_notice(i,back=None):
+    if not B.participant(i):return await panel_error(i,'Only participants can open this menu.')
+    v=Panel(i,'personal')
+    v.nav(back or (lambda j:home(j,'personal')))
+    await display(i,privacy_notice_text()+ '\n\nIf configured, the owner’s own ordinary-question messages and revisions are encrypted and kept for up to 30 days, including after Discord deletion. Other participants’ deleted or edited versions are not archived.',v)
 
 async def data_admin(i,uid=None,notice=''):
     if not group_allowed(i,'Data Administration'):return await panel_error(i,'Owner only.')
@@ -330,7 +341,7 @@ def home_view(i,scope='personal'):
 
 def home_text(i,scope):
     if scope=='owner':return '**🩷Owner / Staff Menu💙**\n'+B.dashboard(i)
-    return '**🩷My Menu💙**\nChoose a section below. Your personal history shows only your messages; owner review follows your agreement. For data access, changes or deletion, contact the bot owner directly: <@'+str(B.OWNER)+'>.'
+    return '**🩷My Menu💙**\nChoose a section below.'
 
 async def deny_entry(i):
     # Never replace an unrelated active panel or create a second durable menu.
@@ -569,7 +580,7 @@ def review_channel_visible(i,r):
 def review_replies(i,post):
     if not owner_review_allowed(i) or not review_channel_visible(i,post):return []
     # Only opted-in participant replies that were shared with the viewer.
-    return sorted((r for r in core.visible_replies(B.s,i.user.id,post['message'])
+    return sorted((r for r in core.visible_replies(B.s,i.user.id,post['message'])+core.archive.deleted_rows(B.s,i.user.id,post['message'])
         if r['user'] in {str(x) for x in B.PEOPLE} and B.s['consent'].get(r['user'])
         and r['channel']==post['channel'] and review_channel_visible(i,r)),
         key=lambda r:int(r['message']))
@@ -645,13 +656,24 @@ async def owner_answer_detail(i,pid,query='',filter='all',index=0,reply_page=0):
     v.add_item(discord.ui.Button(label='Open original question',url=B.link(post),row=0))
     lines=[];names={}
     for n,r in enumerate(chunk):
-        preview=await answer_preview(i,r,True)
+        ar=core.archive.record(B.s,r['message'],i.user.id)
+        preview=None if ar and ar.get('deleted') else await answer_preview(i,r,True)
+        ar=core.archive.record(B.s,r['message'],i.user.id)
+        if ar and (ar.get('deleted') or len(ar['versions'])>1):
+            versions=core.archive.texts(B.s,r['message'],i.user.id)
+            if versions:
+                short=lambda text: archive_escape(text[:100])+('…' if len(text)>100 else '')
+                preview=(('Previous: '+short(versions[0][1])+'\n') if len(versions)>1 else '')+'Latest: '+short(versions[-1][1])+'\nStatus: '+('Deleted' if ar.get('deleted') else 'Edited')
+            elif ar.get('deleted'):preview='🗑️ Deleted · encrypted history unavailable'
         if preview is None:continue
         uid=r['user']
         if uid not in names:names[uid]=await member_label(i,uid)
         num=reply_page*3+n+1
         lines.append(f'**{display_author(names[uid])}** · {message_time(r)}\n{preview}')
-        v.add_item(discord.ui.Button(label=f'Open reply {num}',url=B.link(r),row=1+n//2))
+        if not (ar and ar.get('deleted')):v.add_item(discord.ui.Button(label=f'Open reply {num}',url=B.link(r),row=1+n//2))
+        if ar:
+            async def versions(j,mid=r['message']):await owner_revision_detail(j,mid,lambda k:owner_answer_detail(k,pid,query,filter,index,reply_page))
+            v.button(f'History {num} ({len(ar["versions"])})',versions,1+n//2)
     async def prev(j):await owner_answer_detail(j,pid,query,filter,index,reply_page-1)
     async def nxt(j):await owner_answer_detail(j,pid,query,filter,index,reply_page+1)
     async def refresh(j):await owner_answer_detail(j,pid,query,filter,index,reply_page)
@@ -660,7 +682,30 @@ async def owner_answer_detail(i,pid,query='',filter='all',index=0,reply_page=0):
     body='\n\n'.join(lines) or 'No visible messages. Check the question channel, tracking status and each participant’s sharing preference.'
     if recovery:body+='\n'+recovery
     total=len(review_replies(i,post))
-    await display(i,f'**💬 Question #{post["qid"]}**\n{trim(post["question"],350)}\n\n**Answers** · {total} visible · Page {reply_page+1}/{pages}\n{body}\n\nLive previews only; use Open answer for full text or link-only sections. No text archive.',v)
+    await display(i,f'**💬 Question #{post["qid"]}**\n{trim(post["question"],350)}\n\n**Answers** · {total} visible · Page {reply_page+1}/{pages}\n{body}\n\nLive replies and eligible own-message revision history. Deleted messages have no original-message link.',v)
+
+def archive_escape(text):
+    return text.replace('@','@\u200b').replace('`','\\`').replace('*','\\*').replace('_','\\_').replace('~','\\~').replace('|','\\|').replace('>','\\>').replace('#','\\#')
+
+async def owner_revision_detail(i,mid,back,index=0):
+    if not owner_review_allowed(i):return await panel_error(i,'Permission denied.')
+    ar=core.archive.record(B.s,mid,i.user.id)
+    if not ar or not review_channel_visible(i,ar):return await panel_error(i,'Revision history is unavailable or expired.')
+    versions=core.archive.texts(B.s,mid,i.user.id)
+    if not versions:return await panel_error(i,'Revision text unavailable. Check the archive encryption key.')
+    # Split before escaping, leaving space for headers and navigation.
+    parts=[]
+    for n,(stamp,text) in enumerate(versions):
+        for start in range(0,len(text),500):parts.append((n,stamp,text[start:start+500]))
+    index=max(0,min(index,len(parts)-1));n,stamp,text=parts[index]
+    v=Panel(i,'owner')
+    async def prev(j):await owner_revision_detail(j,mid,back,index-1)
+    async def nxt(j):await owner_revision_detail(j,mid,back,index+1)
+    v.button('Previous',prev,2,disabled=index==0);v.button('Next',nxt,2,disabled=index+1>=len(parts));v.nav(back)
+    name=display_author(await member_label(i,ar['user']))
+    text=archive_escape(text)
+    status='Deleted' if ar.get('deleted') else 'Available / edited'
+    await display(i,f'**🕒 Message History**\n**{name}** · {status}\nVersion {n+1}/{len(versions)} · {stamp}\nPage {index+1}/{len(parts)}\n\n{text}\n\n{ar["omitted"]} older middle revision(s) omitted. Expires {ar["expires"][:10]}.',v)
 
 async def personal_answer_detail(i,pid,back,index=0):
     if not B.participant(i):return await panel_error(i,'Permission denied.')

@@ -15,6 +15,8 @@ GUILD=int(os.environ['GUILD_ID']); OWNER=int(os.environ['OWNER_ID'])
 PEOPLE={int(x.strip()) for x in os.environ['PARTICIPANT_IDS'].split(',') if x.strip()}
 if len(PEOPLE)!=2:raise RuntimeError('PARTICIPANT_IDS must contain exactly two distinct users')
 store=core.Store(os.getenv('STATE_PATH','state.sqlite3'),os.getenv('DATABASE_URL') or None)
+# Reject an invalid explicitly configured encryption key at startup.
+core.archive.cipher()
 s=store.state; lock=asyncio.Lock(); no_mentions=discord.AllowedMentions.none()
 now=lambda:datetime.now(timezone.utc)
 view_refresh_queue={}  # Ordered, in-memory retry queue; rebuilt from stored posts at startup.
@@ -313,28 +315,35 @@ class Client(discord.Client):
         async with lock:
             changed=core.initialize_owner_answers(s,OWNER,PEOPLE)
             repaired=core.refresh_answer_scopes(s,PEOPLE)
-            if changed or repaired:await persist()
+            pruned=core.archive.prune(s)
+            if changed or repaired or pruned:await persist()
         self.add_view(DeclineView())
         self.add_view(DeclineView(preview=True))
         self.add_view(LegacyKeepView())
         view_refresh_queue.update(dict.fromkeys(reversed(s['posts'])))
         await self.tree.sync(guild=discord.Object(id=GUILD));ticker.start();button_refresh.start()
     async def on_ready(self):
-        logging.info('Bot v3.5 ready; guild=%s question_channel=%s message_content=%s active_question=%s tracking=%s/%s',GUILD,s['settings']['channel'],self.intents.message_content,s.get('question_boundaries',{}).get(str(s['settings']['channel'])) in s['posts'],sum(bool(s['consent'].get(str(u)) and s.get('channel_tracking',{}).get(str(u))) for u in PEOPLE),len(PEOPLE))
+        logging.info('Bot v3.7 ready; guild=%s question_channel=%s message_content=%s active_question=%s tracking=%s/%s',GUILD,s['settings']['channel'],self.intents.message_content,s.get('question_boundaries',{}).get(str(s['settings']['channel'])) in s['posts'],sum(bool(s['consent'].get(str(u)) and s.get('channel_tracking',{}).get(str(u))) for u in PEOPLE),len(PEOPLE))
     async def on_message(self,m):
         if not m.guild or m.guild.id!=GUILD or m.author.id not in PEOPLE or m.author.bot or getattr(m,'webhook_id',None):return
         if m.type not in (discord.MessageType.default,discord.MessageType.reply):return
         async with lock:
             if core.track_message(s,m.id,m.author.id,m.channel.id,PEOPLE,getattr(getattr(m,'reference',None),'message_id',None)):
+                core.archive.capture(s,m.id,getattr(m,'content',''))
                 await persist()
                 # Operational signal only; never log text, author or message ID.
                 logging.info('Answer reference indexed successfully')
+    async def on_raw_message_edit(self,p):
+        if p.guild_id!=GUILD or 'content' not in p.data:return
+        async with lock:
+            r=s['replies'].get(str(p.message_id))
+            if r and r['channel']==str(p.channel_id) and core.archive.capture(s,p.message_id,p.data['content'],initial=False):await persist()
     async def on_raw_message_delete(self,p):
         if p.guild_id!=GUILD:return
         async with lock:
             key=str(p.message_id)
             core.remove_bookmarks_for_message(s,key)
-            removed=s['replies'].pop(key,None) is not None
+            removed=core.remove_answer(s,key)
             if s['declines'].pop(key,None) is not None:removed=True
             before=len(s['skip_events']);s['skip_events']=[e for e in s['skip_events'] if e['post']!=key];removed=removed or before!=len(s['skip_events'])
             if key in s['posts']:s['posts'][key].pop('skip_votes',None);removed=True
@@ -344,7 +353,7 @@ class Client(discord.Client):
         async with lock:
             for mid in p.message_ids:
                 core.remove_bookmarks_for_message(s,mid)
-                s['replies'].pop(str(mid),None);s['declines'].pop(str(mid),None)
+                core.remove_answer(s,mid);s['declines'].pop(str(mid),None)
                 s['skip_events']=[e for e in s['skip_events'] if e['post']!=str(mid)]
                 if str(mid) in s['posts']:s['posts'][str(mid)].pop('skip_votes',None)
             await persist()
@@ -356,7 +365,7 @@ async def ticker():
     async with lock:
         try:
             if s['pending'] and not await reconcile():return
-            if core.migrate(s):await persist()
+            if core.migrate(s) | core.archive.prune(s):await persist()
             replacement=core.next_replacement(s)
             if replacement:
                 try:await post_replacement(replacement)
@@ -557,6 +566,9 @@ async def live_answer(i,r,owner_review=False):
         # Sensitive/adult question sections stay link-only. Do not copy attachments or message bodies into storage.
         if p.get('adult') or p.get('category')=='intimacy' or not s.get('channel_tracking',{}).get(r['user']):return 'Open original message to read. · Status: '+('Edited' if getattr(m,'edited_at',None) else 'Available')
         text=m.content
+        if owner_review and core.archive.record(s,mid,uid):
+            async with lock:
+                if authorized() and core.archive.capture(s,mid,text,initial=False):await persist()
         if not text.strip():return 'Text unavailable or attachment-only. Open original message. If ordinary text is missing, check Message Content Intent. · Status: '+('Edited' if getattr(m,'edited_at',None) else 'Available')
         text=discord.utils.escape_markdown(discord.utils.escape_mentions(text))
         ref=getattr(getattr(m,'reference',None),'message_id',None)

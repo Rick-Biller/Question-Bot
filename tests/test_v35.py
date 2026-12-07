@@ -38,7 +38,7 @@ class DataAdmin(unittest.IsolatedAsyncioTestCase):
         await next(x for x in self.i.screen['view'].children if x.label=='Confirm participant request').callback(self.i)
         self.assertTrue(self.s['share']['10']);self.assertIn('Participant request processed',self.i.screen['content'])
     async def test_personal_menu_no_data_admin_and_direct_contact_notice(self):
-        self.assertNotIn('Data Administration',[x.label for x in m.home_view(self.i).children]);self.assertIn('contact the bot owner directly: <@9>',m.home_text(self.i,'personal'))
+        self.assertNotIn('Data Administration',[x.label for x in m.home_view(self.i).children]);self.assertNotIn('contact the bot owner',m.home_text(self.i,'personal'));self.assertIn('Privacy',[x.label for x in m.home_view(self.i).children]);self.assertIn('contact the bot owner directly: **<@9>**',m.privacy_notice_text())
         self.assertNotIn('Data Administration',[x.label for x in m.home_view(test_mobile.Interaction(10),'owner').children])
     def test_no_privacy_command_registration(self):
         self.assertFalse(any(getattr(x,'name',None)=='privacy_command' for x in test_mobile.source.body))

@@ -1,4 +1,22 @@
-# v3.5 — Owner-managed data requests and answer status (current)
+# v3.7 — Encrypted owner self-history (current)
+
+This release optionally archives only the configured owner's own new text messages in the configured question channel during non-adult favorites, habits and experience questions. Ordinary answer tracking remains unchanged for both participants. No archive of another participant's edited/deleted messages, no attachments, no pre-deployment backfill, no intimate/relationship-sensitive question archive. Do not use archive-eligible questions to store legally sensitive information. The original and up to 19 further revisions are encrypted in the existing database; if more arrive, the original and most recent versions are retained, with an omitted count. Maximum 4,000 characters per version. Archive expiration is 30 days from first capture, not extended by edits or deletion. A question reset, owner data-clear request, channel change or tracking revocation removes relevant archives. Normal Discord deletion removes personal reply references but preserves eligible encrypted own-message history until expiration; the owner view includes a Deleted label and History button. A data deletion request is distinct from deleting an ordinary Discord message and must be honored, including backup handling. The owner is the only viewer, must also be a participant, and must have question-channel history permission. The privacy notice explains this. No hidden archive of the other participant.
+
+**Railway setup:** Keep all existing variables and database. Generate a Fernet key privately using Python with cryptography installed: `python -c "from cryptography.fernet import Fernet; print(Fernet.generate_key().decode())"`. Add the output as the secret Railway service variable `ANSWER_ARCHIVE_KEY`. Do not share the key, store it in source, or change it during redeployment: previously encrypted versions require the same key. Without a key, the archive is disabled and the normal answer system works. Keep Message Content Intent enabled. Back up securely and use one replica. Deploy v3.7. Startup reports `Bot v3.7 ready`. Test with a new own message during an eligible real question, edit it, then delete it. Open /owner → Questions & Answers → View answers → History; personal history should no longer show the deleted reply. Previously deleted/edited versions cannot be recovered. If the bot is offline, intermediate edits and deletions may be missed; an observed live version can be captured for an already archived message when reviewed. No permanent indefinite retention. Expiry is checked on reads and pruned periodically while running; operator must manage old backups and storage securely. See Discord Developer Terms section 5 and Developer Policy for data handling obligations.
+
+283 local tests pass (272 existing plus 11 new). Encrypted SQLite restart and simulated Discord event/menu tests passed. Real Discord, PostgreSQL and Railway are not verified. Source package only, not deployed.
+
+---
+
+# v3.6 — Read-only Privacy notice (historical)
+
+The personal home menu now has a Privacy button; the owner-contact text is no longer on the home screen. Privacy contains only the requested notice (with grammar corrected), the configured OWNER_ID mention and Home/Back/Close. Data Administration remains under /owner. No additional slash commands, permission, tracking, schema or Railway variable changes. The notice does not authorize sharing or override existing preferences. The operator must obtain informed agreement and handle requests directly. Startup reports `Bot v3.6 ready`.
+
+272 local tests pass, including three new notice checks; Python compilation passed. Live Discord and PostgreSQL remain unverified.
+
+---
+
+# v3.5 — Owner-managed data requests and answer status (historical)
 
 Deploy using the existing Railway variables and database (back up first). Keep Message Content Intent enabled. The guild command sync now registers only `/menu` and `/owner`, removing the old guild `/privacy` command. Startup reports `Bot v3.5 ready`.
 

@@ -51,6 +51,6 @@ class Cleanup(unittest.IsolatedAsyncioTestCase):
 
 class MenuStyle(unittest.IsolatedAsyncioTestCase):
     async def test_compact_home_color_and_emoji(self):
-        f=test_mobile.MobileTests();f.setUp();m=test_mobile.mobile;v=m.home_view(f.i);items={x.label:x for x in v.children};self.assertEqual(set(items),{'My Questions','My Saved Items','My Progress','Home','Close'});self.assertEqual(items['My Questions'].emoji,'💬');self.assertEqual(items['My Saved Items'].emoji,'🔖');self.assertNotEqual(items['My Questions'].style,items['My Saved Items'].style);self.assertEqual(items['Close'].style,m.discord.ButtonStyle.danger)
+        f=test_mobile.MobileTests();f.setUp();m=test_mobile.mobile;v=m.home_view(f.i);items={x.label:x for x in v.children};self.assertEqual(set(items),{'My Questions','My Saved Items','My Progress','Home','Close','Privacy'});self.assertEqual(items['My Questions'].emoji,'💬');self.assertEqual(items['My Saved Items'].emoji,'🔖');self.assertNotEqual(items['My Questions'].style,items['My Saved Items'].style);self.assertEqual(items['Close'].style,m.discord.ButtonStyle.danger)
     async def test_reset_confirmation_warns_about_deletion(self):
         f=test_mobile.MobileTests();f.setUp();q=send(f.s);await test_mobile.mobile.reset_confirm(f.i,{str(q['id'])});self.assertIn('permanently clears',f.i.screen['content']);self.assertIn('participant messages remain',f.i.screen['content']);f.b.execute.assert_not_called()
