@@ -51,7 +51,7 @@ def matches(message,p):
         return any((x.title or None) in titles and x.description==e['description'] and (getattr(getattr(x,'footer',None),'text',None) or '')==e['footer'] for x in message.embeds)
     return not message.embeds and message.content==result['content']
 
-LABELS={'appearance':'Appearance updated','channels':'Channels updated','mentions':'Mentions updated','balance':'Question balance updated','skip_mode':'Skip mode updated','timing':'Posting settings updated','start':'Schedule started','extend':'Schedule extended','pause':'Schedule paused','resume':'Schedule resumed','stop':'Schedule stopped','add':'Questions added','edit':'Question edited','toggle':'Question availability changed','recycle':'Questions recycled','qimport':'Questions imported','import question file':'Questions imported','grant':'Staff permissions updated','test':'Test post sent','random':'Manual question posted','specific':'Manual question posted','scheduled':'Daily question posted','replacement':'Replacement question posted','resolve':'Pending delivery resolved'}
+LABELS={'appearance':'Appearance updated','channels':'Channels updated','mentions':'Mentions updated','balance':'Question balance updated','skip_mode':'Skip mode updated','timing':'Posting settings updated','start':'Schedule started','extend':'Schedule extended','pause':'Schedule paused','resume':'Schedule resumed','stop':'Schedule stopped','add':'Questions added','edit':'Question edited','toggle':'Question availability changed','recycle':'Questions recycled','qimport':'Questions imported','import question file':'Questions imported','grant':'Staff permissions updated','test':'Test post sent','test_mentions':'Mention test sent','random':'Manual question posted','specific':'Manual question posted','scheduled':'Daily question posted','replacement':'Replacement question posted','resolve':'Pending delivery resolved'}
 FIELDS={'title':'Title','color':'Embed color','mode':'Message format','question_template':'Question template','footer':'Footer','text_title_bold':'Bold text title','text_spacing':'Text spacing','channel':'Question channel','notify':'Notification channel','log_channel':'Log channel','users':'Mention users','roles':'Mention roles','weights':'Category weights','skip_mode':'Skip mode','time':'Posting time','zone':'Time zone','days':'Default duration','per_day':'Questions per day','status':'Schedule status','remaining':'Remaining days','due':'Next posting date'}
 
 def shown(key,val):
@@ -81,3 +81,18 @@ def format_event(event,limit=1800):
     if event.get('detail'):lines.append(str(event['detail'])[:350])
     if len(lines)==2 and 'label' not in event:lines.append('Legacy event; change details were not recorded.')
     return '\n'.join(lines)[:limit]
+
+
+def role_ping_warnings(ch,roles):
+    """Check actual channel role permissions without changing them."""
+    guild=getattr(ch,'guild',None)
+    if guild is None:return []
+    permissions=ch.permissions_for(guild.me)
+    warnings=[]
+    for rid in roles:
+        role=guild.get_role(int(rid))
+        if not role or int(rid)==guild.id:
+            warnings.append(f'Role {rid} is unavailable or @everyone.')
+        elif not role.mentionable and not permissions.mention_everyone:
+            warnings.append(f'{role.name} cannot ping: enable role mentions or give the bot Mention All Roles in this channel.')
+    return warnings

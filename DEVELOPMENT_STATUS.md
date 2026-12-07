@@ -1,3 +1,25 @@
+# v2.5 current development status
+
+| Feature | Status |
+|---|---|
+| Explicit real mention test and explicit allowed mention targets | Implemented; mocked send tests passed |
+| Role permission warnings | Core tested |
+| Collection display name + Discord ID, REST fallback | Mocked UI tests passed |
+| Start now / start later | Core and mocked action tests passed |
+| Persisted immediate first day and no duplicate scheduled day | SQLite/core tested |
+| Button colors and pink/blue menu titles | Local UI tests passed |
+| Smaller permission-filtered task groups | All actions reachable in local tests |
+| Existing questions and settings | Retained; exact legacy default title migrated |
+| Tests | 163 passed (147 existing, 16 new) |
+| Python compilation | Passed |
+| Live Discord / mobile / desktop | Pending |
+| PostgreSQL | Pending |
+| Deployment | Not performed |
+
+Known limitations: role pings need Discord channel/role permissions, and notification preferences can suppress notifications. Normal preview posts remain silent by design; explicit Test Saved Pings actually requests notifications. Missing display names are marked unavailable with the ID retained. Custom question titles and historical snapshots are unchanged. Older untracked tests retain previous buttons. No new environment variables or database schema change. No compatibility profiling of Discord data; existing consent rules retained.
+
+---
+
 # Current release: v2.4 question buttons and live votes
 - Implemented: four distinct native Discord button styles, two-button rows in vote mode, persistent 0/2–2/2 vote label, removed Keep Question from active question layouts, same full layout in test posts, stripped Markdown heading prefix from embed titles only.
 - Public message updates modify only components, never private panel text. Skip count derives from distinct configured participant IDs. Duplicate clicks, undo, legacy keep votes, queue/replacement state, restart persistence and failure retries covered locally. Replaced/queued questions disable vote/postpone; personal tools remain available. Stored posts are checked gradually after restart, newest first. Legacy Keep clicks refresh without voting. Untracked previews and historical message titles are not edited.

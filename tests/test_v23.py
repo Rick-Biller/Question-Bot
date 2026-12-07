@@ -24,7 +24,7 @@ class SendTests(unittest.IsolatedAsyncioTestCase):
         p=self.env['make_payload']({'id':1,'question':presentation.SAMPLE,'category':'favorites','adult':False},self.ch,False)
         await self.env['send_payload'](self.ch,p);real=self.ch.send.call_args.kwargs
         await self.env['execute'](self.i,'test','post',[],nav='Settings');preview=self.ch.send.call_args.kwargs
-        self.assertEqual(real['content'],preview['content']);self.assertTrue(preview['suppress_embeds']);self.assertNotIn('embed',preview);self.assertIs(preview['allowed_mentions'],self.deny);self.assertEqual(preview['view'],('vote',True));self.assertEqual(real['view'],('vote',False));self.assertIn('**💙 Question of the Day**\n\nToday:',preview['content'])
+        self.assertEqual(real['content'],preview['content']);self.assertTrue(preview['suppress_embeds']);self.assertNotIn('embed',preview);self.assertIs(preview['allowed_mentions'],self.deny);self.assertEqual(preview['view'],('vote',True));self.assertEqual(real['view'],('vote',False));self.assertIn('**🩷Question of the Day💙**\n\nToday:',preview['content'])
     async def test_embed_draft_preview_full_layout_no_mutation(self):
         snapshot=deepcopy(self.state);draft={**self.cfg,'title':'Our question','footer':'Goodnight','question_template':'**Question:** {question}','color':'00FFFF'}
         await self.env['execute'](self.i,'test','post',presentation.values(draft),nav='Settings');kw=self.ch.send.call_args.kwargs

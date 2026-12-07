@@ -1,3 +1,6 @@
+v2.5 — local unittest results (mocked Discord, SQLite; no live integration)
+Command: python -m unittest discover -s tests -v
+
 test_add (test_core.Tests.test_add) ... ok
 test_balance_15 (test_core.Tests.test_balance_15) ... ok
 test_balance_180 (test_core.Tests.test_balance_180) ... ok
@@ -50,8 +53,7 @@ test_vote_keep_tie_then_change (test_core.Tests.test_vote_keep_tie_then_change) 
 test_vote_uncomfortable_counts_as_skip (test_core.Tests.test_vote_uncomfortable_counts_as_skip) ... ok
 test_vote_undo_before_threshold (test_core.Tests.test_vote_undo_before_threshold) ... ok
 test_year (test_core.Tests.test_year) ... ok
-test_all_action_routes (test_mobile.MobileTests.test_all_action_routes) ... Executing <Task finished name='Task-2' coro=<MobileTests.test_all_action_routes() done, defined at /mnt/data/gtk-v24/tests/test_mobile.py:57> result=None created at /usr/lib/python3.13/asyncio/runners.py:100> took 0.104 seconds
-ok
+test_all_action_routes (test_mobile.MobileTests.test_all_action_routes) ... ok
 test_all_sections_fit (test_mobile.MobileTests.test_all_sections_fit) ... ok
 test_appearance_buttons_keep_draft (test_mobile.MobileTests.test_appearance_buttons_keep_draft) ... ok
 test_appearance_test_draft_and_restore_defaults (test_mobile.MobileTests.test_appearance_test_draft_and_restore_defaults) ... ok
@@ -146,8 +148,26 @@ test_refresh_retries_transient_failure_and_checks_author (test_v24.Views.test_re
 test_restart_persistence (test_v24.Views.test_restart_persistence) ... ok
 test_revoke_queue (test_v24.Views.test_revoke_queue) ... ok
 test_undo_and_uncomfortable (test_v24.Views.test_undo_and_uncomfortable) ... ok
+test_explicit_ping_test_uses_whitelist_and_no_schedule_changes (test_v25.LiveSendDoubles.test_explicit_ping_test_uses_whitelist_and_no_schedule_changes) ... ok
+test_failed_first_post_retains_schedule_for_retry (test_v25.LiveSendDoubles.test_failed_first_post_retains_schedule_for_retry) ... ok
+test_no_target_ping_test_does_not_send (test_v25.LiveSendDoubles.test_no_target_ping_test_does_not_send) ... ok
+test_start_later_does_not_send (test_v25.LiveSendDoubles.test_start_later_does_not_send) ... ok
+test_start_now_executes_scheduled_post_only_once (test_v25.LiveSendDoubles.test_start_now_executes_scheduled_post_only_once) ... ok
+test_role_permission_checks (test_v25.Mentions.test_role_permission_checks) ... ok
+test_collection_display_names_and_ids (test_v25.MobileNew.test_collection_display_names_and_ids) ... ok
+test_group_filter_is_permission_based (test_v25.MobileNew.test_group_filter_is_permission_based) ... ok
+test_member_fetch_fallback_and_long_name_preserves_id (test_v25.MobileNew.test_member_fetch_fallback_and_long_name_preserves_id) ... ok
+test_semantic_colors (test_v25.MobileNew.test_semantic_colors) ... ok
+test_start_buttons_dispatch_explicit_choice (test_v25.MobileNew.test_start_buttons_dispatch_explicit_choice) ... ok
+test_default_title_migration_preserves_custom_and_snapshots (test_v25.Scheduling.test_default_title_migration_preserves_custom_and_snapshots) ... ok
+test_immediate_schedule_persists_and_pause_stops_delivery (test_v25.Scheduling.test_immediate_schedule_persists_and_pause_stops_delivery) ... ok
+test_now_before_daily_time_and_batch (test_v25.Scheduling.test_now_before_daily_time_and_batch) ... ok
+test_start_later_waits_until_configured_time (test_v25.Scheduling.test_start_later_waits_until_configured_time) ... ok
+test_start_now_counts_first_day_then_waits (test_v25.Scheduling.test_start_now_counts_first_day_then_waits) ... ok
 
 ----------------------------------------------------------------------
-Ran 147 tests in 1.863s
+Ran 163 tests in 1.245s
 
 OK
+
+Python syntax compilation: passed.

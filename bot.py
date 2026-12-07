@@ -87,7 +87,7 @@ class DeclineView(discord.ui.View):
     async def on_error(self,i,error,item):
         mobile.log_failure('Question button',error)
         await mobile.recover_error(i,'Could not complete that question action. Try My Menu or /menu.')
-    @discord.ui.button(label='My Menu',style=discord.ButtonStyle.primary,custom_id='gtk:personal:v1',row=1)
+    @discord.ui.button(label='🩷My Menu💙',style=discord.ButtonStyle.primary,custom_id='gtk:personal:v1',row=1)
     async def personal_button(self,i:discord.Interaction,button:discord.ui.Button):
         if not participant(i) or not i.message or i.message.author.id!=client.user.id:return await say(i,'Only participants can open question tools.')
         await mobile.personal_home(i,str(i.message.id),public=True)
@@ -203,10 +203,12 @@ class LegacyKeepView(discord.ui.View):
         async with lock:
             await refresh_question_view(str(i.message.id),i.message)
 
-async def send_payload(ch,p,preview=False):
+async def send_payload(ch,p,preview=False,ping=False):
     rendered=presentation.render(p)
-    am=no_mentions if preview else discord.AllowedMentions(everyone=False,users=[discord.Object(id=int(v)) for v in p['users']],roles=[discord.Object(id=int(v)) for v in p['roles']],replied_user=False)
-    kw=dict(content=rendered['content'],allowed_mentions=am,view=DeclineView(p.get('skip_mode','one'),preview=preview))
+    am=no_mentions if preview and not ping else discord.AllowedMentions(everyone=False,users=[discord.Object(id=int(v)) for v in p['users']],roles=[discord.Object(id=int(v)) for v in p['roles']],replied_user=False)
+    kw=dict(content=rendered['content'],allowed_mentions=am,silent=False,view=DeclineView(p.get('skip_mode','one'),preview=preview))
+    if not preview or ping:
+        for warning in presentation.role_ping_warnings(ch,p['roles']):logging.warning('Mention permission: %s',warning)
     data=rendered['embed']
     if data:
         em=discord.Embed(title=data['title'],description=data['description'],color=data['color'])
@@ -333,7 +335,7 @@ ACTIONS={
  'Schedule':[('Start / restart','start','schedule'),('Extend','extend','schedule'),('Pause','pause','schedule'),('Resume','resume','schedule'),('Stop','stop','schedule'),('Posting schedule settings','timing','schedule'),('Resolve pending send','resolve','schedule')],
  'Questions':[('Browse / search questions','browse','questions'),('Add question(s)','add','add'),('Edit question','edit','edit'),('Delete / disable / enable','toggle','delete'),('Recycle questions','recycle','recycle'),('Post random question','random','post'),('Post specific question','specific','post'),('Preview question','preview','questions'),('Export question pool','qexport','export'),('Import question pool','qimport','import')],
  'Skip History':[('Search skipped questions / votes','skip_history','skip_logs')],
- 'Settings':[('Question balance','balance','balance'),('Skip mode','skip_mode','skip_settings'),('Channels','channels','channels'),('Appearance','appearance','appearance'),('Mentions','mentions','mentions'),('Feature permissions','grant','owner'),('Test posting','test','post'),('Activity logs','logs','logs')],
+ 'Settings':[('Question balance','balance','balance'),('Skip mode','skip_mode','skip_settings'),('Channels','channels','channels'),('Appearance','appearance','appearance'),('Mentions','mentions','mentions'),('Test mentions','test_mentions','mentions'),('Feature permissions','grant','owner'),('Test posting','test','post'),('Activity logs','logs','logs')],
  'Collections':[('Save question or answer','bookmark','participant'),('Browse my saved items','collection','participant'),('Remove saved item','unbookmark','participant'),('Allow owner to see my collection','collection_share','participant')],
  'Owner Collections':[('View participant collection','owner_collection','owner')],
  'Our Answers':[('Revisit my questions','revisit','participant'),('My progress','progress','participant'),('Consent / sharing','privacy','participant'),('Share my skip identity','skip_share','participant'),('Browse question history','history','participant'),('View answers by post','answers','participant'),('Export reply links','aexport','participant'),('Clear my uncomfortable choice','clear_decline','participant'),('Remove my saved data','forget','participant')]
@@ -353,14 +355,14 @@ FIELDS={
  'edit':[('Question ID',''),('New question text',''),('Category','favorites'),('Adult topic? yes/no','no')], 'toggle':[('Question ID',''),('delete / disable / enable',''),('Type CONFIRM','')],
  'recycle':[('Question IDs separated by commas, or ALL',''),('Type CONFIRM','')], 'specific':[('Question ID','')], 'preview':[('Question ID','')],
  'qimport':[('JSON array of question objects (up to 4000 characters)','')], 'channels':[('Posting channel ID',''),('Notification channel ID (blank = posting)',''),('Private log channel ID (blank = off)','')],
- 'appearance':[('Title','💙 Question of the Day'),('Hex color','3478F6'),('embed / text','embed')], 'mentions':[('User IDs comma separated (blank = none)',''),('Role IDs comma separated (blank = none)','')],
+ 'appearance':[('Title','🩷Question of the Day💙'),('Hex color','3478F6'),('embed / text','embed')], 'mentions':[('User IDs comma separated (blank = none)',''),('Role IDs comma separated (blank = none)','')],
  'grant':[('u:USER_ID or r:ROLE_ID',''),('Permissions comma-separated, all or none','')], 'privacy':[('Track my direct reply links: yes/no','no'),('Share my links with other participant: yes/no','no')],
  'history':[('Page (1+)','1'),('Search question (optional)','')], 'answers':[('Post message ID (from history)','')], 'clear_decline':[('Post message ID (from history)','')], 'forget':[('Type DELETE','')]
 }
 def can(i,p):return (i.guild_id==GUILD and i.user.id==OWNER) if p=='owner' else participant(i) if p=='participant' else skip_logs_allowed(i) if p=='skip_logs' else allowed(i,p)
 def dashboard(i):
     if not allowed(i,'dashboard'):return '**Get to Know Each Other**\nChoose a permitted feature.'
-    sc=s['schedule'];cfg=s['settings'];return f"**💙 Get to Know Each Other**\nStatus: {sc['status']}\nAvailable: {len(core.available(s))} | Posts: {len(s['posts'])}\nDays remaining: {sc['remaining']}\nDaily time: {cfg['time']} ({cfg['zone']})\nSkip mode: {cfg['skip_mode']}\nNext due date: {sc['due'] or 'Not scheduled'}\nPending send: {'yes' if s['pending'] else 'no'}"
+    sc=s['schedule'];cfg=s['settings'];return f"**🩷Get to Know Each Other💙**\nStatus: {sc['status']}\nAvailable: {len(core.available(s))} | Posts: {len(s['posts'])}\nDays remaining: {sc['remaining']}\nDaily time: {cfg['time']} ({cfg['zone']})\nSkip mode: {cfg['skip_mode']}\nNext due date: {sc['due'] or 'Not scheduled'}\nPending send: {'yes' if s['pending'] else 'no'}"
 @client.tree.command(name='menu',description='Open your personal question menu',guild=discord.Object(id=GUILD))
 async def menu(i:discord.Interaction):
     await mobile.open_home(i)
@@ -463,19 +465,39 @@ async def execute(i,a,p,v,nav=None):
                     if not ch or not ch.permissions_for(i.user).view_channel:continue
                     items.append(f"#{r['qid']} {r['question']}\n<@{r['user']}> • {r['action']} • {r['at'][:19]} UTC • {'Replaced' if r['replacement'] else 'Not replaced'}\n{link({'channel':r['channel'],'message':r['post']})}")
                 out=page(items,v[3],3)
-            elif a=='start':core.start(s,int(v[0] or cfg['days']),now())
+            elif a=='start':
+                when=v[1] if len(v)>1 else 'later'
+                if when not in ('now','later'):raise ValueError('Choose Send now or Start later')
+                if when=='now':
+                    ch=await channel(cfg['channel'])
+                    if not ch.is_nsfw():raise ValueError('Set the posting channel as age-restricted before starting.')
+                    if not core.available(s):raise ValueError('No available questions.')
+                core.start(s,int(v[0] or cfg['days']),now(),immediate=when=='now')
+                sc=s['schedule']
+                out=f"Schedule started: {sc['remaining']} days. Next posting date: {sc['due']}."
+                detail='First scheduled day now' if when=='now' else 'Start at next configured posting time'
+                if when=='now':
+                    event=presentation.describe(a,before_cfg,cfg,before_sc,sc,detail)
+                    if event:await record(i.user.id,a,event)
+                    else:await persist()
+                    change=False
+                    try:
+                        m=await post(True);out=f'First scheduled question posted: {m.jump_url}\nDays remaining: {sc["remaining"]}.'
+                    except Exception as error:
+                        logging.exception('Immediate scheduled send failed')
+                        out='Schedule saved, but first post could not be confirmed. Check Railway logs; the scheduler will reconcile pending delivery before retrying.' 
             elif a=='extend':
                 n=int(v[0]);
                 if not 1<=n<=3650:raise ValueError('Invalid days')
                 sc['remaining']+=n
-                if sc['status']!='active':sc['status']='active';sc['due']=core.next_due(cfg,now())
+                if sc['status']!='active':sc['status']='active';sc.pop('start_now',None);sc['due']=core.next_due(cfg,now())
                 s['notice']=None
             elif a=='pause':
                 if sc['status']!='active':raise ValueError('Not active')
                 sc['status']='paused'
             elif a=='resume':
                 if sc['remaining']<=0:raise ValueError('Start or extend the schedule first')
-                sc['status']='active';sc['due']=core.next_due(cfg,now());s['notice']=None
+                sc['status']='active';sc.pop('start_now',None);sc['due']=core.next_due(cfg,now());s['notice']=None
             elif a=='stop':sc['status']='stopped'
             elif a=='timing':
                 from datetime import time
@@ -484,7 +506,7 @@ async def execute(i,a,p,v,nav=None):
                 if not 1<=days<=3650 or not 1<=freq<=10:raise ValueError('Invalid days or frequency')
                 if sc['sent']:raise ValueError('Wait for current posting day to finish')
                 cfg.update(time=v[0],zone=v[1],days=days,per_day=freq)
-                if sc['status']=='active':sc['due']=core.next_due(cfg,now())
+                if sc['status']=='active':sc.pop('start_now',None);sc['due']=core.next_due(cfg,now())
             elif a=='resolve':
                 pending=s['pending']
                 if not pending:raise ValueError('No pending post')
@@ -543,7 +565,10 @@ async def execute(i,a,p,v,nav=None):
             elif a=='mentions':
                 users=ids(v[0]);roles=ids(v[1]);
                 if not set(users)<=PEOPLE or any(x==GUILD or not i.guild.get_role(x) for x in roles):raise ValueError('Only participant users and existing non-everyone roles allowed')
-                cfg.update(users=users,roles=roles)
+                if cfg['channel']:
+                    ch=await channel(cfg['channel']);warnings=presentation.role_ping_warnings(ch,roles)
+                    if warnings:out='Mentions saved.\n'+'\n'.join(warnings)
+                cfg.update(users=list(dict.fromkeys(users)),roles=list(dict.fromkeys(roles)))
             elif a=='grant':
                 if i.user.id!=OWNER:raise ValueError('Only the owner may change grants (prevents escalation)')
                 if not re.fullmatch(r'[ur]:\d+',v[0]):raise ValueError('Use u:ID or r:ID')
@@ -551,6 +576,16 @@ async def execute(i,a,p,v,nav=None):
                 perms=[] if v[1]=='none' else [x.strip() for x in v[1].split(',')]
                 if not set(perms)<=set(core.PERMISSIONS)|{'all'}:raise ValueError('Unknown permission')
                 previous=s['grants'].get(v[0],[]);s['grants'][v[0]]=perms;change=set(previous)!=set(perms);detail=f"Target {v[0]} · {', '.join(previous) or 'None'} → {', '.join(perms) or 'None'}"
+            elif a=='test_mentions':
+                ch=await channel(cfg['channel'])
+                if not ch.is_nsfw():raise ValueError('Set the private posting channel as age-restricted (18+) before posting.')
+                if not cfg['users'] and not cfg['roles']:raise ValueError('Save at least one participant or role first.')
+                p=make_payload({'id':0,'question':presentation.SAMPLE,'category':'favorites','adult':False},ch,False)
+                warnings=presentation.role_ping_warnings(ch,p['roles'])
+                m=await send_payload(ch,p,preview=True,ping=True)
+                detail=f'Mention test · Channel <#{ch.id}> · Message {m.id}'
+                out=f'Mention test sent: {m.jump_url}\nConfigured pings enabled; no question consumed.'
+                if warnings:out+='\n'+'\n'.join(warnings)
             elif a=='test':
                 if v and not allowed(i,'appearance'):raise ValueError('Appearance permission required for draft tests')
                 ch=await channel(cfg['channel'])

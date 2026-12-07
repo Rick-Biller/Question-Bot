@@ -39,7 +39,7 @@ class Views(unittest.IsolatedAsyncioTestCase):
     def test_colors_and_no_keep_in_any_mode(self):
         for mode in core.SKIP_MODES:
             v=self.e['DeclineView'](mode);b={x.label:x for x in v.children}
-            self.assertEqual(b['My Menu'].style,1);self.assertEqual(b['Uncomfortable to Answer'].style,4);self.assertEqual(b['Postpone Question'].style,2);self.assertNotIn('Keep Question',b)
+            self.assertEqual(b['🩷My Menu💙'].style,1);self.assertEqual(b['Uncomfortable to Answer'].style,4);self.assertEqual(b['Postpone Question'].style,2);self.assertNotIn('Keep Question',b)
             self.assertEqual(len(v.children),4 if mode=='vote' else 3)
             if mode=='vote':self.assertEqual(b['Vote Skip (0/2)'].style,3)
             self.assertLessEqual(max(len(r['components']) for r in v.to_components()),2)

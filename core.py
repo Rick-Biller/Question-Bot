@@ -15,7 +15,7 @@ SEED=Path(__file__).with_name('questions.json')
 def normalized(s):
     return ' '.join(re.findall(r'\w+',unicodedata.normalize('NFKC',s).casefold().replace('’',"'").replace("'",'')))
 def fresh():
-    return {'questions':{str(q['id']):dict(q,used=False,enabled=True,deleted=False) for q in json.loads(SEED.read_text())},'posts':{},'replies':{},'declines':{},'skip_events':[],'skip_share':{},'collections':{},'collection_share':{},'postponed':{},'consent':{},'share':{},'grants':{},'logs':[], 'settings':{**presentation.DEFAULTS,'skip_mode':'one','weights':dict(DEFAULT_WEIGHTS),'days':30,'per_day':1,'time':'00:01','zone':'America/New_York','channel':0,'notify':0,'log_channel':0,'title':'💙 Question of the Day','color':'3478F6','mode':'embed','users':[],'roles':[]},'schedule':{'status':'stopped','remaining':0,'due':None,'sent':0,'counts':{},'last':None},'pending':None,'notice':None}
+    return {'questions':{str(q['id']):dict(q,used=False,enabled=True,deleted=False) for q in json.loads(SEED.read_text())},'posts':{},'replies':{},'declines':{},'skip_events':[],'skip_share':{},'collections':{},'collection_share':{},'postponed':{},'consent':{},'share':{},'grants':{},'logs':[], 'settings':{**presentation.DEFAULTS,'skip_mode':'one','weights':dict(DEFAULT_WEIGHTS),'days':30,'per_day':1,'time':'00:01','zone':'America/New_York','channel':0,'notify':0,'log_channel':0,'title':'🩷Question of the Day💙','color':'3478F6','mode':'embed','users':[],'roles':[]},'schedule':{'status':'stopped','remaining':0,'due':None,'sent':0,'counts':{},'last':None},'pending':None,'notice':None}
 
 class Store:
     """Single worker; SQLite on durable volume or PostgreSQL with a session advisory lock."""
@@ -46,6 +46,7 @@ def migrate(s):
     for key,default in [('skip_events',[]),('skip_share',{}),('collections',{}),('collection_share',{}),('postponed',{})]:
         if key not in s:s[key]=default;changed=True
     if 'skip_mode' not in s['settings']:s['settings']['skip_mode']='one';changed=True
+    if s['settings'].get('title')=='💙 Question of the Day':s['settings']['title']='🩷Question of the Day💙';changed=True
     if 'weights' not in s['settings']:s['settings']['weights']=dict(DEFAULT_WEIGHTS);changed=True
     for key,value in presentation.DEFAULTS.items():
         if key not in s['settings']:s['settings'][key]=value;changed=True
@@ -198,10 +199,13 @@ def next_due(settings,now):
     return d.isoformat()
 def due_now(s,now):
     sc=s['schedule']; cfg=s['settings']; local=now.astimezone(ZoneInfo(cfg['zone']))
-    return sc['status']=='active' and sc['remaining']>0 and bool(sc['due']) and (local.date()>date.fromisoformat(sc['due']) or (local.date()==date.fromisoformat(sc['due']) and local.time().replace(tzinfo=None)>=time.fromisoformat(cfg['time'])))
-def start(s,days,now):
+    return sc['status']=='active' and sc['remaining']>0 and bool(sc['due']) and (sc.get('start_now',False) or local.date()>date.fromisoformat(sc['due']) or (local.date()==date.fromisoformat(sc['due']) and local.time().replace(tzinfo=None)>=time.fromisoformat(cfg['time'])))
+def start(s,days,now,immediate=False):
     if not 1<=days<=3650:raise ValueError('Days must be 1–3650')
     s['schedule']={'status':'active','remaining':days,'due':next_due(s['settings'],now),'sent':0,'counts':{},'last':None};s['notice']=None
+    if immediate:
+        s['schedule']['due']=now.astimezone(ZoneInfo(s['settings']['zone'])).date().isoformat()
+        s['schedule']['start_now']=True
 
 def commit_post(s,pending,message_id):
     q=s['questions'][str(pending['qid'])]; q['used']=True;s['postponed'].pop(str(q['id']),None)
@@ -212,7 +216,7 @@ def commit_post(s,pending,message_id):
     if pending['scheduled']:
         sc=s['schedule']; c=pending['category']; sc['counts'][c]=sc['counts'].get(c,0)+1;sc['last']=c;sc['sent']+=1
         if sc['sent']>=pending['per_day']:
-            sc['sent']=0;sc['remaining']-=1;sc['due']=(date.fromisoformat(sc['due'])+timedelta(days=1)).isoformat()
+            sc.pop('start_now',None);sc['sent']=0;sc['remaining']-=1;sc['due']=(date.fromisoformat(sc['due'])+timedelta(days=1)).isoformat()
             if sc['remaining']<=0:sc['status']='completed';s['notice']='Schedule complete. Open /owner → Schedule → Extend to continue.'
     s['pending']=None
 
