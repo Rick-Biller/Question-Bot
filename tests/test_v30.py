@@ -15,7 +15,7 @@ class OwnerAnswers(unittest.IsolatedAsyncioTestCase):
         v=m.home_view(self.i,'owner');await next(x for x in v.children if x.label=='Questions & Answers').callback(self.i)
         self.assertIn('2 visible reply(s)',self.i.screen['content']);self.assertEqual(self.i.screen['view'].scope,'owner')
         await next(x for x in self.i.screen['view'].children if x.label=='View answers 1').callback(self.i)
-        self.assertIn('User 9',self.i.screen['content']);self.assertIn('User 10',self.i.screen['content']);self.assertEqual(len([x for x in self.i.screen['view'].children if hasattr(x,'url')]),3)
+        self.assertIn('User 9',self.i.screen['content']);self.assertIn('User 10',self.i.screen['content']);self.assertEqual(len([x for x in self.i.screen['view'].children if hasattr(x,'url')]),0);self.assertEqual(self.i.screen['content'].count('[Open original message]'),3)
     async def test_staff_cannot_review_even_with_full_grants(self):
         staff=test_mobile.Interaction(10);self.b.can=lambda i,p:True
         self.assertEqual(m.owner_review_rows(staff),[])

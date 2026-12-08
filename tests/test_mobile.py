@@ -386,9 +386,10 @@ class MobileTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(calls),1)
         self.assertEqual(calls[0].args[0].value,'Select allowed features')
         self.assertTrue(any(k.arg=='multi' and k.value.value is True for k in calls[0].keywords))
-        cls=next(n for n in source.body if isinstance(n,ast.ClassDef) and n.name=='PostponeView')
-        self.assertTrue(any(isinstance(n,ast.Call) and isinstance(n.func,ast.Attribute) and n.func.attr=='choices' for n in ast.walk(cls)))
-        self.assertFalse(any(isinstance(n,ast.Call) and isinstance(n.func,ast.Attribute) and n.func.attr=='Select' for n in ast.walk(cls)))
+        self.assertFalse(any(isinstance(n,ast.ClassDef) and n.name=='PostponeView' for n in source.body))
+        cls=next(n for n in source.body if isinstance(n,ast.ClassDef) and n.name=='DeclineView')
+        callback=next(n for n in cls.body if isinstance(n,ast.AsyncFunctionDef) and n.name=='postpone_button')
+        self.assertTrue(any(isinstance(n,ast.Call) and isinstance(n.func,ast.Attribute) and n.func.attr=='handle' and any(isinstance(a,ast.Constant) and a.value=='postpone' for a in n.args) for n in ast.walk(callback)))
 
     async def test_owner_ack_before_waiting_for_menu_lock(self):
         i=Interaction();i.message=None

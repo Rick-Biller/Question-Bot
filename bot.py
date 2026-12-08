@@ -87,6 +87,7 @@ async def save_collection_item(i,pid,kind,reply=None,remove=False):
         if not ch.permissions_for(i.user).view_channel:raise ValueError('Question channel unavailable.')
         key=f'{kind}:{pid}:{reply or ""}'
         items=s['collections'].get(uid,{})
+        if remove is None:remove=key in items
         if remove:
             if key not in items:return 'Already removed.'
             items.pop(key);await persist();return 'Removed from your collection.'
@@ -98,13 +99,17 @@ async def save_collection_item(i,pid,kind,reply=None,remove=False):
         return 'Saved to your collection.' if kind=='remember' else 'Added to your favorites.'
 
 class DeclineView(discord.ui.View):
-    def __init__(self,mode='vote',preview=False,vote_count=0,closed=False):
+    def __init__(self,mode='vote',preview=False,vote_count=0,closed=False,uncomfortable_count=0,postpone_count=0):
         super().__init__(timeout=None)
         if mode!='vote':
             self.remove_item(self.vote_skip)
         else:
             self.vote_skip.label=f'Vote Skip ({vote_count}/{len(PEOPLE)})'
             self.vote_skip.disabled=closed
+        threshold=1 if mode=='one' else len(PEOPLE)
+        self.decline_button.label=f'Uncomfortable to Answer ({uncomfortable_count}/{threshold})'
+        self.postpone_button.label=f'Postpone Question ({postpone_count}/{threshold})'
+        self.decline_button.disabled=closed
         self.postpone_button.disabled=closed
         if preview:
             async def noop(i):await i.response.defer(thinking=False)
@@ -121,7 +126,7 @@ class DeclineView(discord.ui.View):
     @discord.ui.button(label='Postpone Question',style=discord.ButtonStyle.secondary,custom_id='gtk:postpone:v1',row=1)
     async def postpone_button(self,i:discord.Interaction,button:discord.ui.Button):
         if not participant(i) or not i.message or i.message.author.id!=client.user.id:return await say(i,'Only participants can postpone bot questions.')
-        await mobile.open_panel(i,'Choose when this question can return to the pool. A replacement will be posted now, without using another day.',PostponeView(i,i.message.id,i.channel_id))
+        await self.handle(i,'postpone')
     @discord.ui.button(label='Uncomfortable to Answer',style=discord.ButtonStyle.danger,custom_id='gtk:decline:v1',row=0)
     async def decline_button(self,i:discord.Interaction,button:discord.ui.Button):
         await self.handle(i,'uncomfortable')
@@ -150,41 +155,27 @@ class DeclineView(discord.ui.View):
         if entry is not None:entry=mobile.active_panel(i) or entry
         async with lock:
             before_events=len(s['skip_events'])
-            status=core.request_replacement(s,i.message.id,i.user.id,i.channel_id,PEOPLE,action)
-            if status=='invalid':return await mobile.finish_external(i,'This action is unavailable for this question.',mobile.home_view(i,'personal'),entry)
+            status=core.vote_postpone(s,i.message.id,i.user.id,i.channel_id,PEOPLE,now()) if action=='postpone' else core.request_replacement(s,i.message.id,i.user.id,i.channel_id,PEOPLE,action)
+            if status=='invalid':
+                if entry is not None:return await i.followup.send('Action unavailable.',ephemeral=True,allowed_mentions=no_mentions)
+                return await mobile.finish_external(i,'Action unavailable.',mobile.home_view(i,'personal'),None)
             await persist()
             await refresh_question_view(str(i.message.id),i.message)
             if status=='queued' and not s['pending']:
                 try:await post_replacement(str(i.message.id))
                 except Exception as e:logging.warning('Replacement pending: %s',type(e).__name__)
             original=s['posts'][str(i.message.id)]
-            if original.get('replaced_by'):text='A replacement question has been posted.'
-            elif status=='waiting':text='Your choice is recorded. Both participants must choose to skip before a replacement is posted.'
-            elif status=='exhausted' or not original.get('replacement_requested'):text='No unused replacement is available. You can retry after questions are added or recycled.'
-            else:text='A replacement is queued and will be posted when the bot can send it.'
+            if original.get('replaced_by'):text='Replacement posted.'
+            elif status=='waiting':text='Waiting for the other vote.'
+            elif status in ('exhausted','unavailable') or not original.get('replacement_requested'):text='No replacement available yet.'
+            else:text='Replacement queued.'
             if s['settings']['log_channel'] and len(s['skip_events'])>before_events:
-                # General channel logs contain no question, identity, or intimate preference.
-                await notify('Question skip or vote activity recorded. Authorized participants can review permitted details in /owner → Skip History.',kind='log')
-            sharing='Your action is visible to authorized participants in Skip History.' if s['skip_share'].get(str(i.user.id)) else 'Named history is private. Contact the bot owner directly to change sharing.'
-            if original.get('skip_mode')=='vote':sharing+=' Both participants can see the vote count.'
-        await mobile.finish_external(i,text+' You never have to answer. '+sharing+' The schedule is unchanged.',UndoDecline(i,i.message.id),entry)
-
-class PostponeView(mobile.Panel):
-    def __init__(self,i,pid,cid):
-        super().__init__(i,'personal');self.pid=pid;self.cid=cid
-        async def callback(i,value):
-            if not participant(i) or i.user.id!=self.uid:return await say(i,'This is not your menu.')
-            await i.response.defer(thinking=False)
-            async with lock:
-                status=core.postpone(s,self.pid,self.uid,self.cid,PEOPLE,None if value=='manual' else int(value),now())
-                if status!='queued':return await mobile.panel_error(i,'Cannot postpone this question: '+status)
-                await persist()
-                await refresh_question_view(str(self.pid))
-                try:await post_replacement(str(self.pid))
-                except Exception as e:logging.warning('Postponement replacement pending: %s',type(e).__name__)
-                text='Postponed. Replacement posted.' if s['posts'][str(self.pid)].get('replaced_by') else 'Postponed. Replacement queued.'
-            await mobile.display(i,text+' Scheduled days are unchanged.',mobile.home_view(i,'personal'))
-        self.choices([(label,value,False) for label,value in [('Tomorrow','1'),('7 days','7'),('14 days','14'),('30 days','30'),('Manual restore only','manual')]],callback);self.nav(lambda j:mobile.personal_home(j,str(pid)))
+                await notify('Question vote updated.',kind='log')
+        # Public actions never replace an already open personal or owner menu.
+        if entry is None:
+            await mobile.finish_external(i,text,UndoDecline(i,i.message.id),None)
+        elif status in ('exhausted','unavailable'):
+            await i.followup.send(text,ephemeral=True,allowed_mentions=no_mentions)
 
 class UndoDecline(mobile.Panel):
     def __init__(self,i,post):
@@ -196,10 +187,10 @@ class UndoDecline(mobile.Panel):
         async with lock:
             core.undo_skip(s,self.post,self.user);await persist()
             await refresh_question_view(str(self.post))
-        await mobile.display(i,'Your current choice has been cleared. Any queued or completed replacement is not undone.',mobile.home_view(i,'personal'))
+        await mobile.display(i,'Vote cleared. Posted replacements stay posted.',mobile.home_view(i,'personal'))
 
 def question_view(p):
-    return DeclineView(p.get('skip_mode','one'),vote_count=core.skip_vote_count(p,PEOPLE),closed=bool(p.get('replacement_requested') or p.get('replaced_by')))
+    return DeclineView(p.get('skip_mode','one'),vote_count=core.skip_vote_count(p,PEOPLE),closed=bool(p.get('replacement_requested') or p.get('replaced_by')),uncomfortable_count=core.action_vote_count(p,PEOPLE,'uncomfortable'),postpone_count=core.action_vote_count(p,PEOPLE,'postpone'))
 
 def component_signature(rows):
     return [[(c['custom_id'],c.get('label'),int(c['style']),bool(c.get('disabled',False))) for c in row.get('components',[]) if c.get('custom_id')] for row in rows]
@@ -230,7 +221,7 @@ async def refresh_question_view(pid,message=None):
 def queue_vote_refreshes(user):
     uid=str(user)
     for pid,p in s['posts'].items():
-        if uid in p.get('skip_votes',{}):view_refresh_queue[pid]=None
+        if any(uid in p.get(key,{}) for key in ('skip_votes','uncomfortable_votes','postpone_votes')):view_refresh_queue[pid]=None
 
 class LegacyKeepView(discord.ui.View):
     """Handle a stale pre-upgrade Keep button until the old post is refreshed."""
@@ -327,7 +318,7 @@ class Client(discord.Client):
         view_refresh_queue.update(dict.fromkeys(reversed(s['posts'])))
         await self.tree.sync(guild=discord.Object(id=GUILD));ticker.start();button_refresh.start();history_refresh.start()
     async def on_ready(self):
-        logging.info('Bot v3.9.3 ready; guild=%s question_channel=%s message_content=%s active_question=%s tracking=%s/%s',GUILD,s['settings']['channel'],self.intents.message_content,s.get('question_boundaries',{}).get(str(s['settings']['channel'])) in s['posts'],sum(bool(s['consent'].get(str(u)) and s.get('channel_tracking',{}).get(str(u))) for u in PEOPLE),len(PEOPLE))
+        logging.info('Bot v3.9.4 ready; guild=%s question_channel=%s message_content=%s active_question=%s tracking=%s/%s',GUILD,s['settings']['channel'],self.intents.message_content,s.get('question_boundaries',{}).get(str(s['settings']['channel'])) in s['posts'],sum(bool(s['consent'].get(str(u)) and s.get('channel_tracking',{}).get(str(u))) for u in PEOPLE),len(PEOPLE))
         logging.info('Owner archive status: %s',core.archive.health(s))
     async def on_message(self,m):
         if not m.guild or m.guild.id!=GUILD or m.author.id not in PEOPLE or m.author.bot or getattr(m,'webhook_id',None):return
@@ -436,7 +427,7 @@ FIELDS={
  'collection_share':[('Let the owner view my saved items? yes/no','no')],
  'revisit':[('all / answered / unanswered / uncomfortable / replaced / postponed / unknown','all'),('Search question or ID',''),('Page','1')],
  'skip_mode':[('one / both / vote','one')], 'skip_share':[('Share my future skip identity? yes/no','no')],
- 'skip_history':[('Question text, question ID or post ID',''),('Participant user ID (optional)',''),('all / uncomfortable / vote_skip / vote_keep / undo','all'),('Page (1+)','1')],
+ 'skip_history':[('Question text, question ID or post ID',''),('Participant user ID (optional)',''),('all / uncomfortable / vote_skip / postpone / vote_keep / undo','all'),('Page (1+)','1')],
  'start':[('Days (1–3650)','30')], 'extend':[('Extra days (1–3650)','30')], 'timing':[('Daily time HH:MM','00:01'),('Time zone','America/New_York'),('Default days','30'),('Questions per day (1–10)','1')],
  'resolve':[('Type RETRY only if no question was sent, or message ID','')], 'browse':[('Search term or blank',''),('Page (1+)','1')], 'add':[('Category','favorites'),('One question per line',''),('Adult topic? yes/no','no')],
  'edit':[('Question ID',''),('New question text',''),('Category','favorites'),('Adult topic? yes/no','no')], 'toggle':[('Question ID',''),('delete / disable / enable',''),('Type CONFIRM','')],
@@ -755,7 +746,7 @@ async def execute(i,a,p,v,nav=None):
                 s['skip_share'][str(i.user.id)]=yn(v[0]);await persist();change=False;out='Sharing updated. Only actions recorded while sharing was enabled can be visible to the other authorized participant. Turning sharing off hides your past actions.'
             elif a=='skip_history':
                 change=False
-                if v[2] not in ('all','uncomfortable','vote_skip','vote_keep','undo'):raise ValueError('Invalid action filter')
+                if v[2] not in ('all','uncomfortable','vote_skip','postpone','vote_keep','undo'):raise ValueError('Invalid action filter')
                 rows=core.skip_history(s,i.user.id,v[0],v[1],v[2]);items=[]
                 for r in rows:
                     ch=client.get_channel(int(r['channel']))
@@ -935,7 +926,7 @@ async def execute(i,a,p,v,nav=None):
                         t=s['posts'][r['post']]['question'];t="'"+t if t.startswith(('=','+','-','@')) else t;w.writerow([t,r['post'],r['user'],link(r)])
                     file=attachment('reply-links.csv',stream.getvalue());out='Export contains question and reply links, not intimate or private message text.'
             elif a=='clear_decline':
-                core.undo_skip(s,v[0],i.user.id);await persist();await refresh_question_view(v[0]);change=False;out='Your current choice has been cleared if it existed. Historical actions remain until you delete your saved data.'
+                core.undo_skip(s,v[0],i.user.id);await persist();await refresh_question_view(v[0]);change=False;out='Vote cleared.'
             elif a=='forget':
                 if v[0]!='DELETE':raise ValueError('Type DELETE')
                 queue_vote_refreshes(i.user.id);core.revoke(s,i.user.id);await persist();change=False;out='Your saved reply links, collections, skip actions, votes and consent removed.'

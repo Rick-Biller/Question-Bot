@@ -21,7 +21,7 @@ SECTION_GROUPS={
  'Our Answers':{'Question history':('revisit','history','answers','clear_decline'),'Progress & exports':('progress','aexport')},
 }
 
-BUTTON_ICONS={'Privacy':'🔒','Data Administration':'🔐','Questions & Answers':'💬','My Questions':'💬','My Saved Items':'🔖','My Progress':'📊','All Questions':'📚','Answered':'✅','Unanswered':'❔','Uncomfortable':'🚩','Postponed':'🕒','Skipped / Replaced':'🔄','Export Answers':'📤','Saved Items':'🔖','My Favorites':'⭐','Save a Question':'➕','Answer Settings':'⚙️','Reply Tracking':'💬','My Answers':'💬','View Answers':'💬','Skip History Sharing':'📋','Owner Collection Access':'🔐','Delete My Saved Data':'🗑️','Schedule':'📅','Questions':'❓','Settings':'⚙️','Skip History':'📋','Participant Collections':'👥','Home':'🏠','Back':'↩️','Close':'✖️','Reset Questions':'🔄','Reset All Posted':'🗑️','Choose Questions':'📋','Search':'🔍','Favorite':'⭐','Remember':'🔖','Save':'🔖','Save Reply':'💬','Remove Save':'🔖','Remove Favorite':'⭐','Save Reply Link':'🔖','Saved Items':'🔖','This question':'💬','Browse & edit':'🔎','Add & organize':'🗂️','Post questions':'📨','Import & export':'📁','Question settings':'⚙️','Appearance & testing':'🎨','Channels & mentions':'🔔','Staff & logs':'🛡️','Start / restart':'▶️','Extend':'➕','Pause':'⏸️','Resume':'▶️','Stop':'⏹️','Test post':'🧪','Appearance':'🎨','Mentions':'🔔','Channels':'#️⃣','Reset Question':'🔄','Next':'➡️','Previous':'⬅️'}
+BUTTON_ICONS={'Privacy':'🔒','Data Administration':'🔐','Questions & Answers':'💬','My Questions':'💬','My Saved Items':'🔖','My Progress':'📊','All Questions':'📚','Answered':'✅','Unanswered':'❔','Uncomfortable':'🚩','Postponed':'🕒','Skipped / Replaced':'🔄','Export Answers':'📤','Saved Items':'🔖','My Favorites':'⭐','Save a Question':'➕','Answer Settings':'⚙️','Reply Tracking':'💬','My Answers':'💬','View Answers':'💬','Skip History Sharing':'📋','Owner Collection Access':'🔐','Delete My Saved Data':'🗑️','Schedule':'📅','Questions':'❓','Settings':'⚙️','Skip History':'📋','Participant Collections':'👥','Home':'🏠','Back':'↩️','Close':'✖️','Reset Questions':'🔄','Reset All Posted':'🗑️','Choose Questions':'📋','Search':'🔍','Favorite':'⭐','Remember':'🔖','Save':'🔖','Save Reply':'💬','Unsave':'🔖','Unfavorite':'⭐','Remove Save':'🔖','Remove Favorite':'⭐','Save Reply Link':'🔖','Saved Items':'🔖','This question':'💬','Browse & edit':'🔎','Add & organize':'🗂️','Post questions':'📨','Import & export':'📁','Question settings':'⚙️','Appearance & testing':'🎨','Channels & mentions':'🔔','Staff & logs':'🛡️','Start / restart':'▶️','Extend':'➕','Pause':'⏸️','Resume':'▶️','Stop':'⏹️','Test post':'🧪','Appearance':'🎨','Mentions':'🔔','Channels':'#️⃣','Reset Question':'🔄','Next':'➡️','Previous':'⬅️'}
 TITLE_ICONS={'Data Administration':'🔐','Questions & Answers':'💬','My Questions':'💬','My Saved Items':'🔖','Answer Settings':'⚙️','My Progress':'📊','Schedule':'📅','Questions':'❓','Settings':'⚙️','Skip History':'📋','Participant Collections':'👥'}
 def heading(title):return (TITLE_ICONS.get(title,'')+' '+title).strip()
 
@@ -29,7 +29,7 @@ def button_color(label):
     label=label.casefold()
     if label in ('my saved items','my favorites','saved items','answered','my progress','add & organize','post questions'):return discord.ButtonStyle.success
     if label in ('postponed','answer settings','unanswered','skipped / replaced'):return discord.ButtonStyle.secondary
-    if label.startswith(('delete','stop','disable','remove','clear my','uncomfortable','forget','reset')):return discord.ButtonStyle.danger
+    if label.startswith(('delete','stop','disable','remove','unsave','unfavorite','clear my','uncomfortable','forget','reset')):return discord.ButtonStyle.danger
     if label.startswith(('save','start','send','resume','extend','add','enable','restore','favorite','remember','post now','post random','post specific','test','allow','confirm','recycle')):return getattr(discord.ButtonStyle,'success',discord.ButtonStyle.primary)
     if label in ('home','back','close','cancel','previous','next','no pings','keep private') or label.startswith(('pause','postpone','previous actions')):return discord.ButtonStyle.secondary
     return discord.ButtonStyle.primary
@@ -662,47 +662,83 @@ async def ack_history(i):
     if getattr(getattr(i,'message',None),'flags',None) is not None and not i.response.is_done():
         await i.response.defer(thinking=False)
 
+def archive_inline_parts(ar,snapshots,url):
+    """Render short edits together, long versions in paginated segments, without extra buttons."""
+    status=archive_status(ar);deleted=bool(ar.get('deleted'));edited=len(snapshots)>1
+    suffix=('' if deleted else f'[Open original message](<{url}>) · ')+'Status: '+status
+    if edited:
+        body=('Last message: ' if deleted else 'Live message: ')+archive_escape(snapshots[-1][1])+'\nEdits:\n'+'\n'.join(archive_escape(text) for _,text in snapshots[:-1])
+    else:body=archive_escape(snapshots[-1][1])
+    if ar.get('omitted'):body+=f'\n{ar["omitted"]} older revisions expired from version limit'
+    full=body+('\n' if edited else ' · ')+suffix
+    if len(full)<=400:return [full]
+    # Split raw text, not escaped Markdown, so escapes and Unicode remain intact.
+    parts=[]
+    ordered=[(len(snapshots)-1,snapshots[-1])]+list(enumerate(snapshots[:-1]))
+    for n,(_,text) in ordered:
+        chunks=[text[k:k+130] for k in range(0,len(text),130)] or ['']
+        label=('Last message' if deleted else 'Live message') if n==len(snapshots)-1 else f'Edit history · Version {n+1}/{len(snapshots)}'
+        for k,piece in enumerate(chunks):
+            label_part=label+(f' · Part {k+1}/{len(chunks)}' if len(chunks)>1 else '')
+            parts.append(label_part+':\n'+archive_escape(piece)+'\n'+suffix)
+    if ar.get('omitted'):parts.append(f'{ar["omitted"]} older revisions expired from version limit.\n'+suffix)
+    return parts
+
 async def owner_answer_detail(i,pid,query='',filter='all',index=0,reply_page=0):
     if not owner_review_allowed(i):return await panel_error(i,'Permission denied.')
     post=B.s['posts'].get(str(pid))
     if not post or not review_channel_visible(i,post):return await owner_answer_history(i,query,filter,index)
     await ack_history(i)
     recovery=await recover_history(i,pid,True)
-    replies=review_replies(i,post);chunk,reply_page,pages=cut_page(replies,reply_page,3);v=Panel(i,'owner')
-    v.add_item(discord.ui.Button(label='Open original question',url=B.link(post),row=0))
-    lines=[];names={}
-    for n,r in enumerate(chunk):
+    replies=review_replies(i,post);names={};previews={}
+    for uid in {r['user'] for r in replies}:
+        names[uid]=display_author(await member_label(i,uid))
+    title=f'**💬 Question #{core.post_number(B.s,post)}** · [Open original message](<{B.link(post)}>)\n{trim(post["question"],350)}'
+    health=core.archive.health(B.s)
+    diagnosis='' if health.startswith('Enabled') else '\n\nArchive: '+health
+    def layout():
+        groups=[[]];size=0
+        budget=1950-len(title)-100-len(recovery)-len(diagnosis)
+        for r in review_replies(i,post):
+            ar=core.archive.record(B.s,r['message'],i.user.id)
+            snapshots=core.archive.texts(B.s,r['message'],i.user.id) if ar and (ar.get('deleted') or len(ar['versions'])>1) else []
+            parts=archive_inline_parts(ar,snapshots,B.link(r)) if snapshots else [None]
+            for part in parts:
+                # Live previews are bounded by live_answer; reserve room for the inline link.
+                weight=len(names.get(r['user'],r['user']))+len(message_time(r))+12+(len(part) if part is not None else len(B.link(r))+390)
+                if groups[-1] and (len(groups[-1])>=3 or size+weight>budget):groups.append([]);size=0
+                groups[-1].append((r,part));size+=weight
+        return groups
+    # Reconcile edits/deletions missed while offline, without fetching every page.
+    # A live fetch can modify archive state; recalculate the page before rendering.
+    for attempt in range(2):
+        groups=layout();reply_page=max(0,min(reply_page,len(groups)-1));chunk=groups[reply_page]
+        for r,_ in chunk:
+            ar=core.archive.record(B.s,r['message'],i.user.id)
+            if r['message'] not in previews and not (ar and ar.get('deleted')):
+                previews[r['message']]=await answer_preview(i,r,True)
+    groups=layout();pages=len(groups);reply_page=max(0,min(reply_page,pages-1));chunk=groups[reply_page];v=Panel(i,'owner');lines=[]
+    for r,stored in chunk:
         ar=core.archive.record(B.s,r['message'],i.user.id)
-        preview=None if ar and ar.get('deleted') else await answer_preview(i,r,True)
-        ar=core.archive.record(B.s,r['message'],i.user.id)
-        if ar and (ar.get('deleted') or len(ar['versions'])>1):
-            snapshots=core.archive.texts(B.s,r['message'],i.user.id)
-            if snapshots:
-                preview=archive_preview(ar,snapshots,B.link(r))
-            elif ar.get('deleted'):
-                preview='Encrypted history unavailable · Status: '+archive_status(ar)
+        if stored is not None:preview=stored
+        elif ar and ar.get('deleted'):preview='Encrypted history unavailable · Status: '+archive_status(ar)
+        elif r['message'] in previews:preview=previews[r['message']]
+        else:preview=await answer_preview(i,r,True)
         if preview is None:continue
+        if r not in review_replies(i,post):continue
         uid=r['user']
-        if uid not in names:names[uid]=await member_label(i,uid)
-        num=reply_page*3+n+1
-        lines.append(f'**{display_author(names[uid])}** · {message_time(r)}\n{preview}')
-        if not (ar and ar.get('deleted')):v.add_item(discord.ui.Button(label=f'Open reply {num}',url=B.link(r),row=1+n//2))
-        if ar:
-            async def versions(j,mid=r['message']):await owner_revision_detail(j,mid,lambda k:owner_answer_detail(k,pid,query,filter,index,reply_page))
-            v.button(f'History {num} ({len(ar["versions"])})',versions,1+n//2)
+        if uid not in names:names[uid]=display_author(await member_label(i,uid))
+        lines.append(f'**{names[uid]}** · {message_time(r)}\n{preview}')
     async def prev(j):await owner_answer_detail(j,pid,query,filter,index,reply_page-1)
     async def nxt(j):await owner_answer_detail(j,pid,query,filter,index,reply_page+1)
     async def refresh(j):await owner_answer_detail(j,pid,query,filter,index,reply_page)
     v.button('Previous',prev,3,disabled=reply_page==0);v.button('Next',nxt,3,disabled=reply_page+1>=pages);v.button('Refresh',refresh,3)
     v.nav(lambda j:owner_answer_history(j,query,filter,index))
-    body='\n\n'.join(lines) or 'No visible messages. Check the question channel, tracking status and each participant’s sharing preference.'
+    body='\n\n'.join(lines) or 'No messages found.'
     if recovery:body+='\n'+recovery
-    # Show a concise diagnosis instead of silently implying every live reply was archived.
-    if any(r['user']==str(i.user.id) and not core.archive.record(B.s,r['message'],i.user.id) for r in chunk) or not replies:
-        body+='\n\nArchive: '+core.archive.health(B.s)
-        if core.archive.cipher() is not None:body+=' Uncaptured earlier versions cannot be recovered.'
+    if diagnosis and (any(r['user']==str(i.user.id) for r,_ in chunk) or not replies):body+=diagnosis
     total=len(review_replies(i,post))
-    await display(i,f'**💬 Question #{core.post_number(B.s,post)}**\n{trim(post["question"],350)}\n\n**Answers** · {total} visible · Page {reply_page+1}/{pages}\n{body}\n\nOwner message history · Open History for full retained versions. Deleted messages have no live link.',v)
+    await display(i,f'{title}\n\n**Answers** · {total} visible · Page {reply_page+1}/{pages}\n{body}',v)
 
 def archive_escape(text):
     # Escape Markdown syntax and mentions; archive text is not a trusted UI template.
@@ -761,14 +797,12 @@ async def personal_answer_detail(i,pid,back,index=0):
     await ack_history(i)
     recovery=await recover_history(i,pid)
     rows=core.personal_replies(B.s,i.user.id,pid);chunk,index,pages=cut_page(rows,index,3);v=Panel(i,'personal')
-    v.add_item(discord.ui.Button(label='Open original question',url=B.link(post),row=0))
     lines=[];name=await member_label(i,i.user.id)
     for n,r in enumerate(chunk):
         preview=await answer_preview(i,r)
         if preview is None:continue
         num=index*3+n+1
         lines.append(f'**{display_author(name)}** · {message_time(r)}\n{preview}')
-        v.add_item(discord.ui.Button(label=f'Open message {num}',url=B.link(r),row=1+n//2))
     async def prev(j):await personal_answer_detail(j,pid,back,index-1)
     async def nxt(j):await personal_answer_detail(j,pid,back,index+1)
     async def refresh(j):await personal_answer_detail(j,pid,back,index)
@@ -778,7 +812,7 @@ async def personal_answer_detail(i,pid,back,index=0):
     if not B.s.get('answer_recovery',{}).get(str(i.user.id)):
         body+='\nAutomatic answers are not active. Contact the bot owner directly.'
     if recovery:body+='\n'+recovery
-    await display(i,f'**💬 My Answers · Question #{core.post_number(B.s,post)}**\n{trim(post["question"],350)}\n\n{total} of your messages · Page {index+1}/{pages}\n{body}\n\nOnly your own messages are shown. Live previews are not stored.',v)
+    await display(i,f'**💬 My Answers · Question #{core.post_number(B.s,post)}** · [Open original message](<{B.link(post)}>)\n{trim(post["question"],350)}\n\n{total} of your messages · Page {index+1}/{pages}\n{body}',v)
 
 async def reset_menu(i):
     if not permitted(i,'recycle'):return await panel_error(i,'Permission denied.')
@@ -852,15 +886,15 @@ async def browse(i,name,kind,filter='all',query='',index=0,action='browse',targe
             if shortcuts:
                 for item_kind,label in [('remember','Save'),('favorite','Favorite')]:
                     saved=is_saved(i,key,item_kind)
-                    async def change(j,key=key,item_kind=item_kind,saved=saved):
-                        await collection_change(j,key,item_kind,refresh,remove=saved)
-                    v.button(f'{"Remove " if saved else ""}{label} {num}',change,n,discord.ButtonStyle.danger if saved else discord.ButtonStyle.success)
+                    async def change(j,key=key,item_kind=item_kind):
+                        await collection_change(j,key,item_kind,refresh,remove=None)
+                    v.button(f'{("Unsave" if item_kind=="remember" else "Unfavorite") if saved else label} {num}',change,n,discord.ButtonStyle.danger if saved else discord.ButtonStyle.success)
             else:
                 async def remove(j,record=record):
                     await collection_change(j,record['post'],record['kind'],refresh,reply=record['reply'],remove=True)
                 v.button(f'Remove {n+1}',remove,n,discord.ButtonStyle.danger)
     else:v.choices([(f'Open question {core.post_number(B.s,r[3]) if kind=="posts" else n+1}',r[0],False) for n,r in enumerate(chunk)],choose,columns=2)
-    filters={'pool':[('All','all'),('Available','available'),('Used','used'),('Disabled','disabled')]+[(l,k) for k,l in CATS.items()], 'posts':[(x.title(),x) for x in ('all','answered','unanswered','uncomfortable','replaced','postponed','unknown')], 'collection':[(x.title(),x) for x in ('all','remember','favorite')], 'skip':[('All actions','all'),('Uncomfortable','uncomfortable'),('Vote skip','vote_skip'),('Vote keep','vote_keep'),('Undo','undo')] }[kind]
+    filters={'pool':[('All','all'),('Available','available'),('Used','used'),('Disabled','disabled')]+[(l,k) for k,l in CATS.items()], 'posts':[(x.title(),x) for x in ('all','answered','unanswered','uncomfortable','replaced','postponed','unknown')], 'collection':[(x.title(),x) for x in ('all','remember','favorite')], 'skip':[('All actions','all'),('Uncomfortable','uncomfortable'),('Vote skip','vote_skip'),('Postpone','postpone'),('Vote keep','vote_keep'),('Undo','undo')] }[kind]
     async def pick_filter(j,f):await reload(j,f,query,0)
     async def filter_menu(j):
         fv=Panel(j,group_scope(name))
@@ -913,7 +947,7 @@ async def collection_change(i,pid,kind,refresh,reply=None,remove=False):
 async def quick_save_public(i,pid,kind):
     entry=await begin_external(i)
     async with ENTRY_LOCKS.setdefault(panel_key(i),asyncio.Lock()):
-        try:notice=await B.save_collection_item(i,pid,kind)
+        try:notice=await B.save_collection_item(i,pid,kind,remove=None)
         except ValueError as e:notice='⚠ '+str(e)
         text,v=quick_collection_panel(i,pid,notice)
         if entry:await finish_external(i,text,v,active_panel(i) or entry)
@@ -925,9 +959,9 @@ def quick_collection_panel(i,pid,notice=''):
         v.nav(row=0);return 'Question unavailable.',v
     async def reload(j,msg=''):
         text,view=quick_collection_panel(j,pid,msg);await display(j,text,view,deferred=j.response.is_done())
-    for kind,label,remove_label,rr in [('remember','Save','Remove Save',0),('favorite','Favorite','Remove Favorite',0)]:
+    for kind,label,remove_label,rr in [('remember','Save','Unsave',0),('favorite','Favorite','Unfavorite',0)]:
         saved=is_saved(i,pid,kind)
-        async def change(j,kind=kind,saved=saved):await collection_change(j,pid,kind,reload,remove=saved)
+        async def change(j,kind=kind):await collection_change(j,pid,kind,reload,remove=None)
         v.button(remove_label if saved else label,change,rr,discord.ButtonStyle.danger if saved else discord.ButtonStyle.success)
     async def saved_list(j):await browse(j,'Collections','collection','remember',action='collection',parent=reload)
     async def favorites(j):await browse(j,'Collections','collection','favorite',action='collection',parent=reload)
@@ -969,12 +1003,12 @@ async def detail(i,name,kind,row,filter='all',query='',index=0,action='browse',t
             await collection_change(j,key,kind,refresh,remove=remove)
         if permitted(i,'bookmark'):
             favorited=is_saved(i,key,'favorite');saved=is_saved(i,key,'remember')
-            async def favorite(j):await toggle_item(j,'favorite',favorited)
-            async def save(j):await toggle_item(j,'remember',saved)
-            v.button('Remove Favorite' if favorited else 'Favorite',favorite,1)
-            v.button('Remove Save' if saved else 'Save',save,1)
+            async def favorite(j):await toggle_item(j,'favorite',None)
+            async def save(j):await toggle_item(j,'remember',None)
+            v.button('Unfavorite' if favorited else 'Favorite',favorite,1)
+            v.button('Unsave' if saved else 'Save',save,1)
         async def view_answers(j):await personal_answer_detail(j,key,back)
-        v.button('My Answers',view_answers,2);act('Clear uncomfortable','clear_decline',[key],2)
+        v.button('My Answers',view_answers,2);act('Undo vote','clear_decline',[key],2)
     elif kind=='collection':
         v.add_item(discord.ui.Button(label='Open saved message',url=B.link(r['reply_record'] or r),row=0))
         if action!='owner_collection' and (not target or str(target)==str(i.user.id)):
@@ -1029,9 +1063,9 @@ async def personal_home(i,pid,public=False):
         await collection_change(j,pid,kind,refresh,remove=remove)
     if permitted(i,'bookmark'):
         favorited=is_saved(i,pid,'favorite');saved=is_saved(i,pid,'remember')
-        async def favorite(j):await save(j,'favorite',favorited)
-        async def remember(j):await save(j,'remember',saved)
-        v.button('Remove Favorite' if favorited else 'Favorite',favorite,0);v.button('Remove Save' if saved else 'Save',remember,0)
+        async def favorite(j):await save(j,'favorite',None)
+        async def remember(j):await save(j,'remember',None)
+        v.button('Unfavorite' if favorited else 'Favorite',favorite,0);v.button('Unsave' if saved else 'Save',remember,0)
     personal_buttons(i,v,row=1,back=back)
     v.nav(row=4)
     body='**🩷My Menu💙**\nUse the quick actions for this question or open a personal section.\n**Current question:** '+trim(r['question'],500)

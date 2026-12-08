@@ -45,6 +45,9 @@ def migrate(s):
     changed=False
     if ensure_post_numbers(s):changed=True
     if 'declines' not in s:s['declines']={};changed=True
+    for pid,post in s['posts'].items():
+        if 'uncomfortable_votes' not in post:
+            post['uncomfortable_votes']=dict(s['declines'].get(pid,{}));changed=True
     for key,default in [('reset_cleanup',{}),('reset_boundaries',{}),('channel_tracking',{}),('answer_recovery',{}),('answer_profile',{}),('answer_archive',{}),('skip_events',[]),('skip_share',{}),('collections',{}),('collection_share',{}),('postponed',{})]:
         if key not in s:s[key]=default;changed=True
     if 'question_boundaries' not in s:
@@ -96,7 +99,9 @@ def request_replacement(s,post,user,channel,participants=None,action='uncomforta
     mode=p.get('skip_mode','one')
     if action not in ('uncomfortable','skip','keep') or (action!='uncomfortable' and mode!='vote'):return 'invalid'
     if action=='uncomfortable':
-        if not is_declined(s,pid,uid):skip_event(s,pid,uid,action)
+        uncomfortable=p.setdefault('uncomfortable_votes',dict(s['declines'].get(pid,{})))
+        if not uncomfortable.get(uid):skip_event(s,pid,uid,action)
+        uncomfortable[uid]=True
         decline(s,pid,uid,channel)
     if p.get('replaced_by'):return 'replaced'
     if p.get('replacement_requested'):return 'queued'
@@ -107,7 +112,7 @@ def request_replacement(s,post,user,channel,participants=None,action='uncomforta
         votes[uid]=choice
         if not people or not all(votes.get(u)=='skip' for u in people):return 'waiting'
     elif mode=='both':
-        if not people or not all(is_declined(s,pid,u) for u in people):return 'waiting'
+        if not people or not all(p.get('uncomfortable_votes',{}).get(u) for u in people):return 'waiting'
     if not choose_replacement(s,pid):return 'exhausted'
     p['replacement_requested']=True
     return 'queued'
@@ -117,11 +122,29 @@ def skip_vote_count(post,participants):
     votes=post.get('skip_votes',{})
     return sum(votes.get(u)=='skip' for u in {str(x) for x in participants})
 
+def action_vote_count(post,participants,kind):
+    return sum(bool(post.get(kind+'_votes',{}).get(u)) for u in {str(x) for x in participants})
+
+def vote_postpone(s,post,user,channel,participants,now):
+    pid,uid=str(post),str(user);p=s['posts'].get(pid);people={str(x) for x in participants}
+    if not p or p['channel']!=str(channel) or uid not in people:return 'invalid'
+    q=s['questions'].get(str(p['qid']))
+    if not q or not q['used'] or not q['enabled'] or q['deleted'] or p.get('replacement_requested') or p.get('replaced_by') or p.get('postponed') or s.get('pending'):return 'unavailable'
+    if next((k for k,x in reversed(list(s['posts'].items())) if x['qid']==p['qid']),None)!=pid:return 'unavailable'
+    votes=p.setdefault('postpone_votes',{})
+    if not votes.get(uid):
+        votes[uid]=True;skip_event(s,pid,uid,'postpone')
+    required=1 if p.get('skip_mode','one')=='one' else len(people)
+    if action_vote_count(p,people,'postpone')<required:return 'waiting'
+    return postpone(s,pid,uid,channel,people,7,now)
+
 def undo_skip(s,post,user):
     pid,uid=str(post),str(user);p=s['posts'].get(pid,{})
     changed=clear_decline(s,pid,uid)
     if not p.get('replacement_requested') and not p.get('replaced_by'):
         changed=(p.get('skip_votes',{}).pop(uid,None) is not None) or changed
+        for key in ('uncomfortable_votes','postpone_votes'):
+            changed=(p.get(key,{}).pop(uid,None) is not None) or changed
     if changed:skip_event(s,pid,uid,'undo')
     return changed
 
@@ -361,7 +384,8 @@ def revoke(s,user):
     archive.clear_user(s,user)
     u=str(user);s.setdefault('answer_profile',{})[u]='off';s['consent'].pop(u,None);s.get('channel_tracking',{}).pop(u,None);s.get('answer_recovery',{}).pop(u,None);s['share'].pop(u,None);s['skip_share'].pop(u,None)
     s['skip_events']=[e for e in s['skip_events'] if e['user']!=u]
-    for p in s['posts'].values():p.get('skip_votes',{}).pop(u,None)
+    for p in s['posts'].values():
+        for key in ('skip_votes','uncomfortable_votes','postpone_votes'):p.get(key,{}).pop(u,None)
     removed=[k for k,v in s['replies'].items() if v['user']==u]
     for mid in removed:remove_bookmarks_for_message(s,mid)
     s['replies']={k:v for k,v in s['replies'].items() if v['user']!=u}

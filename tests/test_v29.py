@@ -41,7 +41,7 @@ class QuickCollections(unittest.IsolatedAsyncioTestCase):
         self.i.response.defer.assert_awaited_once_with(ephemeral=True,thinking=True)
         self.i.response.edit_message.assert_not_called()
         self.assertIn('Saved to your collection.',self.i.edit_original_response.call_args.kwargs['content'])
-        self.assertIn('Remove Save',[x.label for x in m.active_panel(self.i)[1].children])
+        self.assertIn('Unsave',[x.label for x in m.active_panel(self.i)[1].children])
     async def test_public_favorite_reuses_existing_panel(self):
         await m.quick_save_public(self.i,self.pid,'remember')
         new=test_mobile.Interaction();await m.quick_save_public(new,self.pid,'favorite')
@@ -60,7 +60,7 @@ class QuickCollections(unittest.IsolatedAsyncioTestCase):
         await m.browse(self.i,'Our Answers','posts',action='revisit')
         v=self.i.screen['view'];await next(x for x in v.children if x.label=='Favorite 1').callback(self.i)
         self.assertTrue(m.is_saved(self.i,self.pid,'favorite'))
-        self.assertIn('Remove Favorite 1',[x.label for x in m.active_panel(self.i)[1].children])
+        self.assertIn('Unfavorite 1',[x.label for x in m.active_panel(self.i)[1].children])
     async def test_collection_remove_returns_to_list(self):
         await self.b.save_collection_item(self.i,self.pid,'favorite')
         await m.browse(self.i,'Collections','collection','favorite',action='collection')

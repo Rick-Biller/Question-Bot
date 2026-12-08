@@ -39,7 +39,7 @@ class AllCategories(unittest.IsolatedAsyncioTestCase):
         archive.capture(s,1239,'Intermediate',initial=False);archive.capture(s,1239,'Final combined',initial=False)
         core.remove_answer(s,1238);core.remove_answer(s,1239)
         await m.owner_answer_detail(i,'1234');text=i.screen['content'];self.assertIn('Text 1235 · [Open original message]',text);self.assertIn('Status: Available',text);self.assertIn('Live message: Text 1237\nEdits:\nOriginal edit',text);self.assertIn('Status: Edited',text)
-        await m.owner_answer_detail(i,'1234',reply_page=1);text=i.screen['content'];self.assertIn('Deleted plain · Status: Deleted',text);self.assertIn('Last message: Final combined\nEdits:\nOriginal combined\nIntermediate',text);self.assertIn('Status: Edited & Deleted',text);self.assertNotIn('[Open original message]',text)
+        await m.owner_answer_detail(i,'1234',reply_page=1);text=i.screen['content'];self.assertIn('Deleted plain · Status: Deleted',text);self.assertIn('Last message: Final combined\nEdits:\nOriginal combined\nIntermediate',text);self.assertIn('Status: Edited & Deleted',text);self.assertEqual(text.count('[Open original message]'),1)
         await m.personal_answer_detail(i,'1234',AsyncMock());text=i.screen['content'];self.assertNotIn('Deleted plain',text);self.assertNotIn('Original edit',text);self.assertNotIn('Original combined',text)
     async def test_revision_history_page_all_versions(self):
         f=test_v31.LiveHistory();f.setUp();s=f.s;i=f.i;s['settings']['channel']=123

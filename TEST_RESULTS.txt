@@ -316,12 +316,20 @@ test_missing_key_diagnosed_not_silently_archived (test_v393.ArchiveRecovery.test
 test_owner_menu_missing_key_notice (test_v393.ArchiveRecovery.test_owner_menu_missing_key_notice) ... ok
 test_recovery_first_then_gateway_edit_delete_restart (test_v393.ArchiveRecovery.test_recovery_first_then_gateway_edit_delete_restart) ... ok
 test_unauthorized_duplicate_not_archived (test_v393.ArchiveRecovery.test_unauthorized_duplicate_not_archived) ... ok
+test_answer_pages_no_duplicate_links_or_history_buttons (test_v394.MenuActions.test_answer_pages_no_duplicate_links_or_history_buttons) ... ok
+test_long_archived_revisions_available_inline_after_deletion (test_v394.MenuActions.test_long_archived_revisions_available_inline_after_deletion) ... ok
+test_private_toggle_button_updates_both_ways (test_v394.MenuActions.test_private_toggle_button_updates_both_ways) ... ok
+test_public_toggle_twice_and_private_labels (test_v394.MenuActions.test_public_toggle_twice_and_private_labels) ... ok
+test_both_uncomfortable_reaches_two (test_v394.VoteActions.test_both_uncomfortable_reaches_two) ... ok
+test_invalid_and_one_person_postpone (test_v394.VoteActions.test_invalid_and_one_person_postpone) ... ok
+test_legacy_migration_and_restart (test_v394.VoteActions.test_legacy_migration_and_restart) ... ok
+test_postpone_distinct_votes_hold_seven_days (test_v394.VoteActions.test_postpone_distinct_votes_hold_seven_days) ... ok
+test_postpone_handler_short_feedback_and_queues_once (test_v394.VoteActions.test_postpone_handler_short_feedback_and_queues_once) ... ok
+test_public_vote_keeps_open_panel (test_v394.VoteActions.test_public_vote_keeps_open_panel) ... ok
+test_uncomfortable_also_skips_and_distinct_participants (test_v394.VoteActions.test_uncomfortable_also_skips_and_distinct_participants) ... ok
+test_undo_and_revoke_clear_votes (test_v394.VoteActions.test_undo_and_revoke_clear_votes) ... ok
 
 ----------------------------------------------------------------------
-Ran 318 tests in 2.255s
+Ran 330 tests in 3.268s
 
 OK
-
-Six new regressions; 312 prior tests retained.
-Python compilation: PASS.
-Live Discord, PostgreSQL and Railway: NOT TESTED.
