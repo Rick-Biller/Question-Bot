@@ -181,6 +181,26 @@ async def finish_command(i,text,view):
             return
     await i.edit_original_response(**kw);remember_panel(i,i,view)
 
+async def finish_fresh_panel(i,text,view):
+    """Explicit entry: retire the old panel, put the new private response at the bottom.
+    Caller must hold the per-user entry lock and have deferred a private response.
+    """
+    entry=ACTIVE.pop(panel_key(i),None)
+    if entry:
+        stop=getattr(entry[1],'stop',None)
+        if stop:stop()
+        if entry[0] is not i:
+            try:await anchor_delete(entry[0])
+            except discord.HTTPException as exc:
+                if not expired_anchor(exc):log_failure('Retire old panel',exc)
+    await i.edit_original_response(content=trim(text,1950),view=view,attachments=[],allowed_mentions=B.no_mentions)
+    remember_panel(i,i,view)
+
+async def open_fresh_panel(i,text,view):
+    if not i.response.is_done():await i.response.defer(ephemeral=True,thinking=True)
+    async with ENTRY_LOCKS.setdefault(panel_key(i),asyncio.Lock()):
+        await finish_fresh_panel(i,text,view)
+
 async def open_panel(i,text,view,public=True):
     # Acknowledge before waiting for another action from the same person.
     entry=active_panel(i) if public else None
@@ -358,19 +378,8 @@ async def open_home(i,scope='personal'):
     async with ENTRY_LOCKS.setdefault(panel_key(i),asyncio.Lock()):
         if not scope_access(i,scope):
             return await i.edit_original_response(content='You do not have access to this menu.',view=None,attachments=[])
-        # An explicit slash command is a fresh entry, even if the previous panel
-        # was dismissed locally (Discord exposes no reliable dismissal signal).
-        # Retire the old panel first so navigation never stacks active menus.
-        view=home_view(i,scope)
-        entry=ACTIVE.pop(panel_key(i),None)
-        if entry:
-            stop=getattr(entry[1],'stop',None)
-            if stop:stop()
-            try:await anchor_delete(entry[0])
-            except discord.HTTPException as exc:
-                if not expired_anchor(exc):log_failure('Retire old panel',exc)
-        await i.edit_original_response(content=trim(home_text(i,scope),1950),view=view,attachments=[],allowed_mentions=B.no_mentions)
-        remember_panel(i,i,view)
+        await finish_fresh_panel(i,home_text(i,scope),home_view(i,scope))
+
 async def home(i,scope=None):
     scope=scope or panel_scope(i)
     if not scope_access(i,scope):return await display(i,'You do not have access to this menu.',Panel(i,scope))
@@ -945,30 +954,52 @@ async def collection_change(i,pid,kind,refresh,reply=None,remove=False):
     await refresh(i,notice)
 
 async def quick_save_public(i,pid,kind):
-    entry=await begin_external(i)
+    # Public labels cannot differ by viewer; toggle storage and show a fresh private control.
+    await i.response.defer(ephemeral=True,thinking=True)
     async with ENTRY_LOCKS.setdefault(panel_key(i),asyncio.Lock()):
         try:notice=await B.save_collection_item(i,pid,kind,remove=None)
         except ValueError as e:notice='⚠ '+str(e)
         text,v=quick_collection_panel(i,pid,notice)
-        if entry:await finish_external(i,text,v,active_panel(i) or entry)
-        else:await finish_command(i,text,v)
+        await finish_fresh_panel(i,text,v)
 
 def quick_collection_panel(i,pid,notice=''):
     p=B.s['posts'].get(pid);v=Panel(i,'personal')
     if not p or not B.participant(i) or not visible(i,p):
         v.nav(row=0);return 'Question unavailable.',v
+    # Keep the same two controls (and custom IDs) while toggling; replacing a view
+    # on every press drops fast repeat clicks that still reference the old view.
+    toggles={}
+    def collection_text(j,msg=''):
+        return '**Save & Favorite**\n'+trim(p['question'],500)+'\n'+('🔖 Saved' if is_saved(j,pid,'remember') else 'Not saved')+' · '+('⭐ Favorited' if is_saved(j,pid,'favorite') else 'Not favorited')+('\n\n'+msg if msg else '')
+    def update_controls(j):
+        for kind,label,remove_label in [('remember','Save','Unsave'),('favorite','Favorite','Unfavorite')]:
+            saved=is_saved(j,pid,kind);item=toggles[kind]
+            item.label=remove_label if saved else label
+            item.style=discord.ButtonStyle.danger if saved else (discord.ButtonStyle.primary if kind=='remember' else discord.ButtonStyle.success)
     async def reload(j,msg=''):
-        text,view=quick_collection_panel(j,pid,msg);await display(j,text,view,deferred=j.response.is_done())
-    for kind,label,remove_label,rr in [('remember','Save','Unsave',0),('favorite','Favorite','Unfavorite',0)]:
-        saved=is_saved(i,pid,kind)
-        async def change(j,kind=kind):await collection_change(j,pid,kind,reload,remove=None)
-        v.button(remove_label if saved else label,change,rr,discord.ButtonStyle.danger if saved else discord.ButtonStyle.success)
+        current=active_panel(j)
+        if current and current[1] is v:
+            update_controls(j);await display(j,collection_text(j,msg),v,deferred=j.response.is_done())
+        else:
+            text,view=quick_collection_panel(j,pid,msg);await display(j,text,view,deferred=j.response.is_done())
+    for kind,label,remove_label in [('remember','Save','Unsave'),('favorite','Favorite','Unfavorite')]:
+        async def change(j,kind=kind):
+            if not j.response.is_done():await j.response.defer(thinking=False)
+            async with ENTRY_LOCKS.setdefault(panel_key(j),asyncio.Lock()):
+                current=active_panel(j)
+                # Never replace a newer, unrelated panel with a delayed toggle.
+                if current and current[1] is not v:return
+                try:msg=await B.save_collection_item(j,pid,kind,remove=None)
+                except ValueError as e:msg='⚠ '+str(e)
+                update_controls(j);await display(j,collection_text(j,msg),v,deferred=True)
+        v.button(label,change,0);toggles[kind]=v.children[-1]
+    update_controls(i)
     async def saved_list(j):await browse(j,'Collections','collection','remember',action='collection',parent=reload)
     async def favorites(j):await browse(j,'Collections','collection','favorite',action='collection',parent=reload)
     async def my_answers(j):await personal_answer_detail(j,pid,reload)
     v.button('My Answers',my_answers,1);v.button('Saved Items',saved_list,2);v.button('My Favorites',favorites,2)
     v.nav(row=3)
-    return '**Save & Favorite**\n'+trim(p['question'],500)+'\n'+('🔖 Saved' if is_saved(i,pid,'remember') else 'Not saved')+' · '+('⭐ Favorited' if is_saved(i,pid,'favorite') else 'Not favorited')+('\n\n'+notice if notice else ''),v
+    return collection_text(i,notice),v
 
 async def detail(i,name,kind,row,filter='all',query='',index=0,action='browse',target=None,public=False,parent=None,back_override=None):
     if not permitted(i,action):return await panel_error(i,'Permission denied.')
@@ -1057,21 +1088,12 @@ async def personal_home(i,pid,public=False):
     async def back(j):await personal_home(j,pid)
     async def current(j):await daily(j,pid,public=False)
     v.button('This question',current,0,discord.ButtonStyle.primary)
-    async def save(j,kind,remove):
-        async def refresh(k,notice):
-            text,view=quick_collection_panel(k,pid,notice);await display(k,text,view,deferred=True)
-        await collection_change(j,pid,kind,refresh,remove=remove)
-    if permitted(i,'bookmark'):
-        favorited=is_saved(i,pid,'favorite');saved=is_saved(i,pid,'remember')
-        async def favorite(j):await save(j,'favorite',None)
-        async def remember(j):await save(j,'remember',None)
-        v.button('Unfavorite' if favorited else 'Favorite',favorite,0);v.button('Unsave' if saved else 'Save',remember,0)
     personal_buttons(i,v,row=1,back=back)
     v.nav(row=4)
-    body='**🩷My Menu💙**\nUse the quick actions for this question or open a personal section.\n**Current question:** '+trim(r['question'],500)
+    body='**🩷My Menu💙**\nOpen this question or choose a personal section.\n**Current question:** '+trim(r['question'],500)
     if not B.s['consent'].get(str(i.user.id)):
         body+='\nAutomatic answers are not active. Contact the bot owner directly.'
-    if public:await open_panel(i,body,v)
+    if public:await open_fresh_panel(i,body,v)
     else:await display(i,body,v)
 
 async def daily(i,pid,public=True):

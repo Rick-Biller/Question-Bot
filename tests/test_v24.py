@@ -5,7 +5,7 @@ from pathlib import Path
 from unittest.mock import AsyncMock
 from copy import deepcopy
 import core, presentation
-from test_core import send
+from test_core import send, NOW
 ROOT=Path(__file__).resolve().parents[1]
 PEOPLE={9,10}
 class Button:
@@ -28,7 +28,7 @@ fake=types.SimpleNamespace(ui=types.SimpleNamespace(View=View,button=button,Butt
 def env_for(s):
     src=ast.parse((ROOT/'bot.py').read_text());names={'DeclineView','LegacyKeepView','question_view','component_signature','refresh_question_view','queue_vote_refreshes'}
     code=ast.Module(body=[ast.ImportFrom(module='__future__',names=[ast.alias(name='annotations')],level=0)]+[x for x in src.body if getattr(x,'name',None) in names],type_ignores=[]);ast.fix_missing_locations(code)
-    e=dict(discord=fake,PEOPLE=PEOPLE,core=core,s=s,asyncio=asyncio,logging=logging,client=types.SimpleNamespace(user=types.SimpleNamespace(id=99)),view_refresh_queue={},no_mentions=object(),lock=asyncio.Lock(),persist=AsyncMock(),participant=lambda i:i.user.id in PEOPLE,UndoDecline=lambda *args:None,mobile=types.SimpleNamespace(finish_external=AsyncMock(),home_view=lambda *args:None),post_replacement=AsyncMock(),notify=AsyncMock())
+    e=dict(now=lambda:NOW,discord=fake,PEOPLE=PEOPLE,core=core,s=s,asyncio=asyncio,logging=logging,client=types.SimpleNamespace(user=types.SimpleNamespace(id=99)),view_refresh_queue={},no_mentions=object(),lock=asyncio.Lock(),persist=AsyncMock(),participant=lambda i:i.user.id in PEOPLE,UndoDecline=lambda *args:None,mobile=types.SimpleNamespace(finish_external=AsyncMock(),home_view=lambda *args:None),post_replacement=AsyncMock(),notify=AsyncMock())
     exec(compile(code,str(ROOT/'bot.py'),'exec'),e);return e
 def rows(view):return [types.SimpleNamespace(to_dict=lambda row=row:row) for row in view.to_components()]
 def message(view):return types.SimpleNamespace(id=1,channel=types.SimpleNamespace(id=123),author=types.SimpleNamespace(id=99),components=rows(view),edit=AsyncMock())
@@ -48,7 +48,7 @@ class Views(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(core.request_replacement(self.s,1,9,123,PEOPLE,'skip'),'waiting')
         self.assertEqual(self.view().vote_skip.label,'Vote Skip (1/2)')
         core.request_replacement(self.s,1,9,123,PEOPLE,'skip');self.assertEqual(self.view().vote_skip.label,'Vote Skip (1/2)')
-        self.assertEqual(core.request_replacement(self.s,1,10,123,PEOPLE,'skip'),'queued');v=self.view();self.assertEqual(v.vote_skip.label,'Vote Skip (2/2)');self.assertTrue(v.vote_skip.disabled);self.assertTrue(v.postpone_button.disabled);self.assertFalse(v.personal_button.disabled)
+        self.assertEqual(core.request_replacement(self.s,1,10,123,PEOPLE,'skip'),'queued');v=self.view();self.assertEqual(v.vote_skip.label,'Vote Skip (2/2)');self.assertFalse(v.vote_skip.disabled);self.assertFalse(v.postpone_button.disabled);self.assertFalse(v.personal_button.disabled);self.p['replaced_by']='2';self.assertTrue(self.view().vote_skip.disabled)
     def test_undo_and_uncomfortable(self):
         core.request_replacement(self.s,1,9,123,PEOPLE,'uncomfortable');self.assertEqual(self.view().vote_skip.label,'Vote Skip (1/2)')
         core.undo_skip(self.s,1,9);self.assertEqual(self.view().vote_skip.label,'Vote Skip (0/2)')
@@ -64,11 +64,11 @@ class Views(unittest.IsolatedAsyncioTestCase):
         m.components=rows(kw['view']);m.edit.reset_mock();self.assertTrue(await self.e['refresh_question_view']('1',m));m.edit.assert_not_called()
     async def test_actual_vote_handler_updates_and_queues_once(self):
         m=message(self.view());v=self.view()
-        for uid in (9,9,10):
+        for uid in (9,9,9,10):
             i=types.SimpleNamespace(message=m,user=types.SimpleNamespace(id=uid),channel_id=123)
             await v.handle_locked(i,'skip',None)
-        self.assertEqual(m.edit.call_args.kwargs['view'].vote_skip.label,'Vote Skip (2/2)');self.e['post_replacement'].assert_awaited_once_with('1')
-        self.assertEqual(len(self.s['skip_events']),2)
+        self.assertEqual(m.edit.call_args.kwargs['view'].vote_skip.label,'Vote Skip (2/2)');self.e['post_replacement'].assert_not_awaited();self.assertEqual(core.next_replacement(self.s),'1')
+        self.assertEqual(len(self.s['skip_events']),4)
     async def test_old_keep_button_only_refreshes(self):
         m=message(self.view());m.components=[];i=types.SimpleNamespace(message=m,user=types.SimpleNamespace(id=9),response=types.SimpleNamespace(defer=AsyncMock()));v=self.e['LegacyKeepView']();await v.old_keep.callback(i,None);self.assertEqual(core.skip_vote_count(self.p,PEOPLE),0);self.assertEqual(len(self.s['skip_events']),0);m.edit.assert_awaited_once()
     async def test_refresh_retries_transient_failure_and_checks_author(self):

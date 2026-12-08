@@ -42,12 +42,12 @@ class QuickCollections(unittest.IsolatedAsyncioTestCase):
         self.i.response.edit_message.assert_not_called()
         self.assertIn('Saved to your collection.',self.i.edit_original_response.call_args.kwargs['content'])
         self.assertIn('Unsave',[x.label for x in m.active_panel(self.i)[1].children])
-    async def test_public_favorite_reuses_existing_panel(self):
+    async def test_public_favorite_retires_existing_panel(self):
         await m.quick_save_public(self.i,self.pid,'remember')
         new=test_mobile.Interaction();await m.quick_save_public(new,self.pid,'favorite')
-        new.response.defer.assert_awaited_once_with(ephemeral=True,thinking=False)
-        new.edit_original_response.assert_not_called();new.followup.send.assert_not_called()
-        self.assertIn('Added to your favorites.',self.i.edit_original_response.call_args.kwargs['content'])
+        new.response.defer.assert_awaited_once_with(ephemeral=True,thinking=True)
+        new.edit_original_response.assert_awaited_once();self.i.delete_original_response.assert_awaited_once();new.followup.send.assert_not_called()
+        self.assertIn('Added to your favorites.',new.edit_original_response.call_args.kwargs['content'])
     async def test_public_reply_saver_is_private_and_has_one_tap_save(self):
         self.s['consent']['9']=True;core.add_reply(self.s,1235,self.pid,9,123)
         await m.open_reply_saver(self.i,self.pid)
@@ -71,10 +71,10 @@ class QuickCollections(unittest.IsolatedAsyncioTestCase):
         e=test_v24.env_for(self.s)
         for mode in core.SKIP_MODES:
             v=e['DeclineView'](mode);p=e['DeclineView'](mode,preview=True)
-            self.assertEqual([x.label for x in v.children if x.row==2],['Save','Favorite'])
+            self.assertEqual([x.label for x in v.children if x.row==2],['Save / Unsave','Favorite / Unfavorite'])
             self.assertEqual([(x.label,x.style) for x in v.children],[(x.label,x.style) for x in p.children])
             i=types.SimpleNamespace(response=types.SimpleNamespace(defer=AsyncMock()))
-            await next(x for x in p.children if x.label=='Save').callback(i)
+            await next(x for x in p.children if x.label=='Save / Unsave').callback(i)
             i.response.defer.assert_awaited_once();self.assertFalse(self.s['collections'])
     async def test_public_button_dispatch_validates_post_channel(self):
         e=test_v24.env_for(self.s);e['mobile'].quick_save_public=AsyncMock();e['mobile'].open_reply_saver=AsyncMock();e['say']=AsyncMock()

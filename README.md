@@ -1,4 +1,28 @@
-# v3.9.5 — Safe worker handoff and clean startup (current)
+# v3.9.7 — Scheduler and interaction repair
+
+Upgrade in place: keep the existing database, `ANSWER_ARCHIVE_KEY`, one replica and the v3.9.5 graceful shutdown configuration. No new variables.
+
+- `/owner` now shows scheduler state, last check, the persisted schedule, and whether a send is pending. The scheduler checks every five seconds and logs status changes plus a five-minute heartbeat. An overdue active schedule is posted on the next safe check.
+- An unsent, durably prepared delivery is resumed automatically. A delivery whose outcome is uncertain is reconciled against Discord history; it is never blindly resent. If no unique match can be proven, `/owner` → Schedule → Resolve pending send requires the operator to verify the original channel first. Do not choose RETRY unless no question was actually sent.
+- Votes acknowledge independently of personal menus. Tapping again removes that person's vote; an unsent queued replacement is cancelled if the threshold is no longer met. A posted or ambiguously in-flight replacement cannot be undone. Uncomfortable continues to imply skip; independent skip votes remain when only Uncomfortable is withdrawn.
+- Public controls say Save / Unsave and Favorite / Unfavorite because Discord shares their labels across viewers. Each press toggles only the clicking participant's collection. The fresh private panel displays the exact current action and keeps the same toggle controls between taps.
+- Discord API calls for sending, channel lookup, question-button refresh and reconciliation are bounded. Failed deliveries are reported rather than silently swallowed.
+
+Validation: 367 local tests passed, 1 PostgreSQL integration test skipped. The Discord transport is simulated, SQLite is exercised locally; live Discord, PostgreSQL and Railway deployment are not verified. If a question remains missing, send the scheduler startup/status lines and any ERROR entries, without secrets.
+
+---
+
+# v3.9.6 — Reversible votes and fresh private menus (current)
+
+- Each public vote button toggles its own pending selection on a second press. Uncomfortable adds its own vote and (in Vote Skip mode) an implied skip vote. Removing Uncomfortable also removes its implied skip, but preserves an independent skip cast first under v3.9.6. Removing an effective skip clears any linked Uncomfortable vote. Postpone toggles separately; the existing seven-day duration and thresholds remain unchanged. Already queued or posted replacements are not reversed. Earlier combined votes lack the new provenance field and are treated as implied skips when Uncomfortable is removed. Vote changes persist and are logged as existing undo actions; other participants' votes remain intact.
+- Force-refresh the public vote components after processing a click so an older interaction snapshot cannot prevent the displayed count from reverting. Existing menu-preservation behavior for voting remains.
+- Explicit /menu, /owner and daily My Menu openings retire the previous private panel and create a fresh ephemeral response at the most recent position, rather than editing a message higher in the channel. Direct public Save/Favorite clicks also toggle the stored personal state immediately and open a fresh private control with the corresponding Save/Unsave and Favorite/Unfavorite labels. Discord public message components have one shared label for all viewers; they cannot be relabeled per client through a bot. No public saved state is exposed. Within a private menu, navigation edits the current response; it does not keep creating messages. Expired private messages may be impossible to delete via Discord, but their old controls are no longer active.
+- Removed the duplicated Save/Unsave and Favorite/Unfavorite shortcuts from the daily question My Menu landing page. The public buttons, personal quick collection panel, and existing history and collection controls remain available.
+- 356 tests discovered, 355 passed, one optional real PostgreSQL test skipped. Eleven new passing regressions, with prior changed UI expectations updated. Live Discord rendering, PostgreSQL and Railway deployment remain unverified. No additional environment variables or database reset. Keep the existing v3.9.5 deployment settings, DATABASE_URL and ANSWER_ARCHIVE_KEY. No archive, consent, question pool, or startup lifecycle changes. Startup identifies v3.9.6.
+
+---
+
+# v3.9.5 — Safe worker handoff and clean startup (historical)
 
 - PostgreSQL single-worker protection uses the same advisory lock and the same session as before. Startup waits for a busy lock every five seconds, for at most 120 seconds, instead of crashing repeatedly. No state reads, migrations, writes or Discord connection occur before acquisition. SQL, authentication and connection errors are not converted into a busy-lock retry. A persistently occupied lock exits nonzero with an explicit error; no forced unlock or duplicate worker is allowed. Initialization failure closes the connection.
 - SIGTERM/SIGINT request shutdown. The gateway and periodic workers stop, in-flight database writes finish before cancellation releases their async lock, and the database session closes after the event loop and its executor shut down. The session lock is released by PostgreSQL on close. If Railway force-kills a worker, PostgreSQL releases the lock when its connection ends. The existing pending-send recovery remains unchanged.

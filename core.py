@@ -155,12 +155,61 @@ def vote_postpone(s,post,user,channel,participants,now):
     if action_vote_count(p,people,'postpone')<required:return 'waiting'
     return postpone(s,pid,uid,channel,people,7,now)
 
+def vote_locked(s,post):
+    """A replacement may be withdrawn until its Discord delivery is attempted."""
+    if post.get('replaced_by'):return True
+    pending=s.get('pending') or {}
+    return str(pending.get('replacement_for',''))==str(post.get('message')) and pending.get('delivery_phase')!='prepared'
+
+def cancel_queued_vote(s,pid,p,people):
+    if not p.get('replacement_requested'):return
+    mode=p.get('skip_mode','one');required=1 if mode=='one' else len(people)
+    count=action_vote_count(p,people,'postpone') if p.get('postponed') else skip_vote_count(p,people) if mode=='vote' else action_vote_count(p,people,'uncomfortable')
+    if count>=required:return
+    p.pop('replacement_requested',None)
+    if p.pop('postponed',False):
+        hold=s['postponed'].get(str(p['qid']))
+        if hold and hold['post']==pid:s['postponed'].pop(str(p['qid']),None)
+    pending=s.get('pending') or {}
+    if str(pending.get('replacement_for',''))==pid and pending.get('delivery_phase')=='prepared':s['pending']=None
+
+def toggle_question_vote(s,post,user,channel,participants,action,now):
+    """Toggle a vote, including a queued but not yet dispatched replacement."""
+    pid,uid=str(post),str(user);p=s['posts'].get(pid);people={str(x) for x in participants}
+    if not p or p['channel']!=str(channel) or uid not in people or action not in ('skip','uncomfortable','postpone'):return 'invalid'
+    mode=p.get('skip_mode','one')
+    if action=='skip' and mode!='vote':return 'invalid'
+    if vote_locked(s,p):return 'unavailable'
+    skip=p.setdefault('skip_votes',{});uncomfortable=p.setdefault('uncomfortable_votes',dict(s['declines'].get(pid,{})))
+    prior=p.setdefault('skip_before_uncomfortable',{})
+    queued=bool(p.get('replacement_requested') or p.get('postponed'))
+    def cleared():
+        skip_event(s,pid,uid,'undo');cancel_queued_vote(s,pid,p,people);return 'cleared'
+    if action=='postpone':
+        votes=p.setdefault('postpone_votes',{})
+        if votes.pop(uid,None):return cleared()
+        if queued:return 'unavailable'
+        return vote_postpone(s,pid,uid,channel,people,now)
+    if action=='uncomfortable':
+        if uncomfortable.pop(uid,None):
+            clear_decline(s,pid,uid)
+            if not prior.pop(uid,None) and skip.get(uid)=='skip':skip.pop(uid,None)
+            return cleared()
+        if queued:return 'unavailable'
+        if skip.get(uid)=='skip':prior[uid]=True
+        return request_replacement(s,pid,uid,channel,people,action)
+    if skip.get(uid)=='skip':
+        skip.pop(uid,None);uncomfortable.pop(uid,None);prior.pop(uid,None);clear_decline(s,pid,uid)
+        return cleared()
+    if queued:return 'unavailable'
+    return request_replacement(s,pid,uid,channel,people,action)
+
 def undo_skip(s,post,user):
     pid,uid=str(post),str(user);p=s['posts'].get(pid,{})
     changed=clear_decline(s,pid,uid)
     if not p.get('replacement_requested') and not p.get('replaced_by'):
         changed=(p.get('skip_votes',{}).pop(uid,None) is not None) or changed
-        for key in ('uncomfortable_votes','postpone_votes'):
+        for key in ('uncomfortable_votes','postpone_votes','skip_before_uncomfortable'):
             changed=(p.get(key,{}).pop(uid,None) is not None) or changed
     if changed:skip_event(s,pid,uid,'undo')
     return changed
@@ -402,7 +451,7 @@ def revoke(s,user):
     u=str(user);s.setdefault('answer_profile',{})[u]='off';s['consent'].pop(u,None);s.get('channel_tracking',{}).pop(u,None);s.get('answer_recovery',{}).pop(u,None);s['share'].pop(u,None);s['skip_share'].pop(u,None)
     s['skip_events']=[e for e in s['skip_events'] if e['user']!=u]
     for p in s['posts'].values():
-        for key in ('skip_votes','uncomfortable_votes','postpone_votes'):p.get(key,{}).pop(u,None)
+        for key in ('skip_votes','uncomfortable_votes','postpone_votes','skip_before_uncomfortable'):p.get(key,{}).pop(u,None)
     removed=[k for k,v in s['replies'].items() if v['user']==u]
     for mid in removed:remove_bookmarks_for_message(s,mid)
     s['replies']={k:v for k,v in s['replies'].items() if v['user']!=u}

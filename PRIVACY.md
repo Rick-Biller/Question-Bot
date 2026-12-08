@@ -1,3 +1,9 @@
+# v3.9.6 update
+
+Save and Favorite state remains private to each participant. The public buttons have neutral shared labels; the fresh private response contains the participant-specific toggle labels. Vote retractions update public totals without publishing named votes; existing sharing rules for skip history and all archive protections remain unchanged.
+
+---
+
 # v3.9.4 — Cleaner answer history and voting (current)
 
 - `/owner` → Questions & Answers and `/menu` → My Answers now place the original question link inline beside the question number. Each live reply keeps its inline link. Removed duplicate Open Question/Open Reply/Open Message and per-reply History buttons from these two screens, plus the routine history footer. Only Previous, Next, Refresh, Home, Back and Close remain. Owner revision content is rendered inline and paginated, including long retained revisions and deleted messages. Existing archive diagnostics still appear if storage is unhealthy. Deleted replies do not have dead links.

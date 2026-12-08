@@ -83,9 +83,9 @@ test_permission_error_stays_in_same_panel (test_mobile.MobileTests.test_permissi
 test_personal_button_opens_private_hub (test_mobile.MobileTests.test_personal_button_opens_private_hub) ... ok
 test_personal_current_question_navigation (test_mobile.MobileTests.test_personal_current_question_navigation) ... ok
 test_personal_hub_favorites_isolated_and_back (test_mobile.MobileTests.test_personal_hub_favorites_isolated_and_back) ... ok
+test_personal_hub_no_duplicate_bookmark_buttons (test_mobile.MobileTests.test_personal_hub_no_duplicate_bookmark_buttons) ... ok
 test_personal_hub_rejects_nonparticipant (test_mobile.MobileTests.test_personal_hub_rejects_nonparticipant) ... ok
 test_personal_hub_rejects_unknown_or_inaccessible_post (test_mobile.MobileTests.test_personal_hub_rejects_unknown_or_inaccessible_post) ... ok
-test_personal_hub_save_current_question (test_mobile.MobileTests.test_personal_hub_save_current_question) ... ok
 test_personal_progress_back_stays_personal (test_mobile.MobileTests.test_personal_progress_back_stays_personal) ... ok
 test_private_collection_consent (test_mobile.MobileTests.test_private_collection_consent) ... ok
 test_public_entry_ack_before_waiting_for_menu_lock (test_mobile.MobileTests.test_public_entry_ack_before_waiting_for_menu_lock) ... ok
@@ -95,7 +95,7 @@ test_question_detail_actions (test_mobile.MobileTests.test_question_detail_actio
 test_question_editor_category_button_opens_form (test_mobile.MobileTests.test_question_editor_category_button_opens_form) ... ok
 test_question_shortcut_switches_to_personal (test_mobile.MobileTests.test_question_shortcut_switches_to_personal) ... ok
 test_real_private_history_pages_clear_attachments_without_export (test_mobile.MobileTests.test_real_private_history_pages_clear_attachments_without_export) ... ok
-test_repeat_public_entry_reuses_existing_private_panel (test_mobile.MobileTests.test_repeat_public_entry_reuses_existing_private_panel) ... ok
+test_repeat_public_entry_retires_old_panel (test_mobile.MobileTests.test_repeat_public_entry_retires_old_panel) ... ok
 test_result_keeps_navigation (test_mobile.MobileTests.test_result_keeps_navigation) ... ok
 test_revoked_owner_panel_cannot_be_used (test_mobile.MobileTests.test_revoked_owner_panel_cannot_be_used) ... ok
 test_schedule_buttons_keep_draft_until_save (test_mobile.MobileTests.test_schedule_buttons_keep_draft_until_save) ... ok
@@ -195,7 +195,7 @@ test_collection_remove_returns_to_list (test_v29.QuickCollections.test_collectio
 test_history_list_direct_actions (test_v29.QuickCollections.test_history_list_direct_actions) ... ok
 test_nonparticipant_and_reset_post_rejected (test_v29.QuickCollections.test_nonparticipant_and_reset_post_rejected) ... ok
 test_public_button_dispatch_validates_post_channel (test_v29.QuickCollections.test_public_button_dispatch_validates_post_channel) ... ok
-test_public_favorite_reuses_existing_panel (test_v29.QuickCollections.test_public_favorite_reuses_existing_panel) ... ok
+test_public_favorite_retires_existing_panel (test_v29.QuickCollections.test_public_favorite_retires_existing_panel) ... ok
 test_public_layout_and_preview_buttons (test_v29.QuickCollections.test_public_layout_and_preview_buttons) ... ok
 test_public_reply_saver_is_private_and_has_one_tap_save (test_v29.QuickCollections.test_public_reply_saver_is_private_and_has_one_tap_save) ... ok
 test_public_save_ack_and_private_confirmation (test_v29.QuickCollections.test_public_save_ack_and_private_confirmation) ... ok
@@ -343,8 +343,31 @@ test_cancelled_write_finishes_before_caller_releases_lock (test_v395.ShutdownTes
 test_login_failure_is_not_hidden (test_v395.ShutdownTests.test_login_failure_is_not_hidden) ... ok
 test_preexisting_shutdown_does_not_login (test_v395.ShutdownTests.test_preexisting_shutdown_does_not_login) ... ok
 test_signal_closes_gateway_and_joins_workers (test_v395.ShutdownTests.test_signal_closes_gateway_and_joins_workers) ... ok
+test_bookmark_taps_create_fresh_private_panel_and_never_edit_public_message (test_v396.FreshPrivatePanels.test_bookmark_taps_create_fresh_private_panel_and_never_edit_public_message) ... ok
+test_old_panel_already_dismissed_does_not_prevent_new_menu (test_v396.FreshPrivatePanels.test_old_panel_already_dismissed_does_not_prevent_new_menu) ... ok
+test_public_menu_retires_owner_panel_and_has_no_duplicate_bookmarks (test_v396.FreshPrivatePanels.test_public_menu_retires_owner_panel_and_has_no_duplicate_bookmarks) ... ok
+test_actual_button_handler_reverses_and_keeps_open_panel (test_v396.ReversibleVotes.test_actual_button_handler_reverses_and_keeps_open_panel) ... ok
+test_other_voter_and_finalized_replacement_unchanged (test_v396.ReversibleVotes.test_other_voter_and_finalized_replacement_unchanged) ... ok
+test_pending_vote_survives_restart_then_reverses (test_v396.ReversibleVotes.test_pending_vote_survives_restart_then_reverses) ... ok
+test_reject_wrong_user_or_channel (test_v396.ReversibleVotes.test_reject_wrong_user_or_channel) ... ok
+test_removing_effective_skip_clears_implied_uncomfortable (test_v396.ReversibleVotes.test_removing_effective_skip_clears_implied_uncomfortable) ... ok
+test_removing_uncomfortable_preserves_prior_independent_skip (test_v396.ReversibleVotes.test_removing_uncomfortable_preserves_prior_independent_skip) ... ok
+test_skip_and_postpone_reverse_independently (test_v396.ReversibleVotes.test_skip_and_postpone_reverse_independently) ... ok
+test_uncomfortable_reverses_implied_skip (test_v396.ReversibleVotes.test_uncomfortable_reverses_implied_skip) ... ok
+test_private_bookmark_buttons_remain_same_objects_for_rapid_toggles (test_v397.InteractionRegression.test_private_bookmark_buttons_remain_same_objects_for_rapid_toggles) ... ok
+test_vote_full_entry_ignores_busy_private_menu_and_toggles (test_v397.InteractionRegression.test_vote_full_entry_ignores_busy_private_menu_and_toggles) ... ok
+test_unpostpone_clears_hold_and_prepared_delivery (test_v397.QueuedVoteRegression.test_unpostpone_clears_hold_and_prepared_delivery) ... ok
+test_unvote_cancels_unsent_replacement_and_scheduler_does_not_post (test_v397.QueuedVoteRegression.test_unvote_cancels_unsent_replacement_and_scheduler_does_not_post) ... ok
+test_unvote_cannot_cancel_ambiguous_inflight_or_posted_replacement (test_v397.QueuedVoteRegression.test_unvote_cannot_cancel_ambiguous_inflight_or_posted_replacement) ... ok
+test_ambiguous_send_is_not_duplicated_and_blocker_is_visible (test_v397.ScheduleRegression.test_ambiguous_send_is_not_duplicated_and_blocker_is_visible) ... ok
+test_known_delivered_message_reconciles_and_does_not_resend (test_v397.ScheduleRegression.test_known_delivered_message_reconciles_and_does_not_resend) ... ok
+test_overdue_scheduled_question_delivered_once_and_remaining_decrements (test_v397.ScheduleRegression.test_overdue_scheduled_question_delivered_once_and_remaining_decrements) ... ok
+test_paused_schedule_does_not_post (test_v397.ScheduleRegression.test_paused_schedule_does_not_post) ... ok
+test_prepared_pending_resumes_without_requiring_manual_repair (test_v397.ScheduleRegression.test_prepared_pending_resumes_without_requiring_manual_repair) ... ok
+test_rejected_send_retries_next_pass_without_consuming_question (test_v397.ScheduleRegression.test_rejected_send_retries_next_pass_without_consuming_question) ... ok
+test_vote_replacement_drained_by_scheduler (test_v397.ScheduleRegression.test_vote_replacement_drained_by_scheduler) ... ok
 
 ----------------------------------------------------------------------
-Ran 345 tests in 4.101s
+Ran 368 tests in 3.241s
 
 OK (skipped=1)

@@ -96,7 +96,7 @@ class MobileTests(unittest.IsolatedAsyncioTestCase):
         self.i.response.edit_message.assert_not_called()
         args=self.i.edit_original_response.call_args.kwargs;self.assertIn('My Menu',args['content']);v=args['view']
         labels=[getattr(x,'label',None) for x in v.children]
-        for l in ('This question','Favorite','Save','My Questions','My Saved Items','My Progress','Close'):
+        for l in ('This question','My Questions','My Saved Items','My Progress','Close'):
             self.assertIn(l,labels)
         self.assertNotIn('Settings',labels);self.assertNotIn('View participant collection',labels)
     async def test_personal_hub_rejects_nonparticipant(self):
@@ -122,10 +122,10 @@ class MobileTests(unittest.IsolatedAsyncioTestCase):
         await next(x for x in v.children if x.label=='My Saved Items').callback(other)
         await next(x for x in other.screen['view'].children if x.label=='My Favorites').callback(other)
         self.assertIn('1 results',other.screen['content'])
-    async def test_personal_hub_save_current_question(self):
+    async def test_personal_hub_no_duplicate_bookmark_buttons(self):
         self.seed_post();await mobile.personal_home(self.i,'1234',public=True);v=mobile.active_panel(self.i)[1]
-        await next(x for x in v.children if getattr(x,'label',None)=='Favorite').callback(self.i)
-        self.assertIn('favorite:1234:',self.s['collections']['9']);self.assertIn('Added to your favorites.',self.i.edit_original_response.call_args.kwargs['content'])
+        self.assertFalse({'Save','Unsave','Favorite','Unfavorite'} & {x.label for x in v.children})
+        self.assertFalse(self.s['collections'])
     async def test_personal_current_question_navigation(self):
         self.seed_post();await mobile.personal_home(self.i,'1234',public=True);v=mobile.active_panel(self.i)[1]
         await next(x for x in v.children if getattr(x,'label',None)=='This question').callback(self.i)
@@ -133,11 +133,11 @@ class MobileTests(unittest.IsolatedAsyncioTestCase):
         await next(x for x in self.i.screen['view'].children if getattr(x,'label',None)=='Back').callback(self.i)
         self.assertIn('My Menu',self.i.screen['content'])
 
-    async def test_repeat_public_entry_reuses_existing_private_panel(self):
+    async def test_repeat_public_entry_retires_old_panel(self):
         self.seed_post();await mobile.personal_home(self.i,'1234',public=True)
         new=Interaction();await mobile.personal_home(new,'1234',public=True)
-        self.b.say.assert_not_awaited();new.response.defer.assert_awaited_once_with(thinking=False)
-        self.assertEqual(self.i.edit_original_response.await_count,2);new.response.edit_message.assert_not_called();new.followup.send.assert_not_called()
+        self.b.say.assert_not_awaited();new.response.defer.assert_awaited_once_with(ephemeral=True,thinking=True)
+        self.i.edit_original_response.assert_awaited_once();self.i.delete_original_response.assert_awaited_once();new.edit_original_response.assert_awaited_once();new.response.edit_message.assert_not_called();new.followup.send.assert_not_called();self.assertIs(mobile.active_panel(new)[0],new)
 
     async def test_second_participant_has_independent_panel(self):
         self.seed_post();await mobile.personal_home(self.i,'1234',public=True)

@@ -21,6 +21,24 @@ if len(PEOPLE)!=2:raise RuntimeError('PARTICIPANT_IDS must contain exactly two d
 store=None; s=None; lock=asyncio.Lock(); no_mentions=discord.AllowedMentions.none()
 now=lambda:datetime.now(timezone.utc)
 view_refresh_queue={}  # Ordered, in-memory retry queue; rebuilt from stored posts at startup.
+scheduler_state={'status':'Starting','last_check':None,'detail':'Waiting for Discord'}
+
+# Bounded Discord requests avoid indefinitely holding the state lock. A timed-out send
+# is ambiguous, so the durable pending record is NOT cleared.
+DISCORD_IO_TIMEOUT=20
+async def discord_io(awaitable):
+    return await asyncio.wait_for(awaitable, timeout=DISCORD_IO_TIMEOUT)
+
+def scheduler_report(status,detail=''):
+    changed=(scheduler_state['status'],scheduler_state['detail'])!=(status,detail)
+    scheduler_state.update(status=status,detail=detail,last_check=now().isoformat())
+    stamp=now()
+    last_report=scheduler_state.get('last_report')
+    if changed or not last_report or (stamp-datetime.fromisoformat(last_report)).total_seconds()>=300:
+        scheduler_state['last_report']=stamp.isoformat()
+        if status in ('Blocked','Failed'):logging.error('Scheduler %s: %s',status,detail)
+        else:logging.info('Scheduler %s: %s',status,detail)
+
 
 async def persist():
     # All runtime writes are serialized by lock; do not block Discord acknowledgements.
@@ -39,7 +57,7 @@ async def say(i,text,view=None,file=None):
     if i.response.is_done():await i.followup.send(text,**kw)
     else:await i.response.send_message(text,**kw)
 async def channel(cid,private=True):
-    ch=client.get_channel(int(cid)) or await client.fetch_channel(int(cid))
+    ch=client.get_channel(int(cid)) or await discord_io(client.fetch_channel(int(cid)))
     if not isinstance(ch,discord.TextChannel) or ch.guild.id!=GUILD:raise ValueError('Choose a text channel in the configured server')
     if private and ch.permissions_for(ch.guild.default_role).view_channel:raise ValueError('Channel must deny View Channel to @everyone')
     me=ch.guild.me
@@ -50,7 +68,7 @@ async def notify(text,kind='notice'):
     cid=s['settings']['log_channel'] if kind=='log' else (s['settings']['notify'] or s['settings']['channel'])
     if not cid:return False
     try:
-        ch=await channel(cid);await ch.send(text[:1900],allowed_mentions=no_mentions);return True
+        ch=await channel(cid);await discord_io(ch.send(text[:1900],allowed_mentions=no_mentions));return True
     except Exception:logging.warning('Notification failed (%s)',kind);return False
 async def record(actor,action,details=None):
     core.log(s,actor,action,details or {'label':presentation.LABELS.get(action,action.replace('_',' ').capitalize()),'changes':[],'detail':''});await persist()
@@ -62,8 +80,8 @@ async def record(actor,action,details=None):
             if ch.permissions_for(ch.guild.me).embed_links:
                 color=0x22C55E if action in ('start','resume','scheduled','replacement','test','random','specific') else 0xF59E0B if action in ('pause','stop','toggle','grant') else 0x3478F6
                 embed=discord.Embed(title=event['label'],description=text.split('\n',1)[1],color=color,timestamp=datetime.fromisoformat(event['at']))
-                await ch.send(embed=embed,allowed_mentions=no_mentions)
-            else:await ch.send(text,allowed_mentions=no_mentions)
+                await discord_io(ch.send(embed=embed,allowed_mentions=no_mentions))
+            else:await discord_io(ch.send(text,allowed_mentions=no_mentions))
         except Exception:logging.exception('Management log delivery failed')
 
 def make_payload(q,ch,scheduled):
@@ -78,11 +96,12 @@ async def save_collection_item(i,pid,kind,reply=None,remove=False):
     if not participant(i):raise ValueError('Only participants can save items.')
     pid=str(pid);uid=str(i.user.id);reply=str(reply) if reply is not None else None
     if kind not in ('remember','favorite') or (reply and kind!='remember'):raise ValueError('Invalid saved item type.')
+    post=s['posts'].get(pid)
+    if not post:raise ValueError('This question is no longer available.')
+    ch=await channel(post['channel'])
+    if not ch.permissions_for(i.user).view_channel:raise ValueError('Question channel unavailable.')
     async with lock:
-        post=s['posts'].get(pid)
-        if not post:raise ValueError('This question is no longer available.')
-        ch=await channel(post['channel'])
-        if not ch.permissions_for(i.user).view_channel:raise ValueError('Question channel unavailable.')
+        if s['posts'].get(pid) is not post:raise ValueError('This question is no longer available.')
         key=f'{kind}:{pid}:{reply or ""}'
         items=s['collections'].get(uid,{})
         if remove is None:remove=key in items
@@ -116,7 +135,8 @@ class DeclineView(discord.ui.View):
                 item.callback=noop
     async def on_error(self,i,error,item):
         mobile.log_failure('Question button',error)
-        await mobile.recover_error(i,'Could not complete that question action. Try My Menu or /menu.')
+        if i.response.is_done():await i.followup.send('Question action failed. Check Railway logs.',ephemeral=True,allowed_mentions=no_mentions)
+        else:await say(i,'Question action failed. Check Railway logs.')
     @discord.ui.button(label='🩷My Menu💙',style=discord.ButtonStyle.primary,custom_id='gtk:personal:v1',row=1)
     async def personal_button(self,i:discord.Interaction,button:discord.ui.Button):
         if not participant(i) or not i.message or i.message.author.id!=client.user.id:return await say(i,'Only participants can open question tools.')
@@ -131,10 +151,10 @@ class DeclineView(discord.ui.View):
     @discord.ui.button(label='Vote Skip',style=discord.ButtonStyle.success,custom_id='gtk:vote:skip:v1',row=0)
     async def vote_skip(self,i:discord.Interaction,button:discord.ui.Button):
         await self.handle(i,'skip')
-    @discord.ui.button(label='Save',emoji='🔖',style=discord.ButtonStyle.primary,custom_id='gtk:save:v1',row=2)
+    @discord.ui.button(label='Save / Unsave',emoji='🔖',style=discord.ButtonStyle.primary,custom_id='gtk:save:v1',row=2)
     async def save_button(self,i:discord.Interaction,button:discord.ui.Button):
         await self.quick_bookmark(i,'remember')
-    @discord.ui.button(label='Favorite',emoji='⭐',style=discord.ButtonStyle.success,custom_id='gtk:favorite:v1',row=2)
+    @discord.ui.button(label='Favorite / Unfavorite',emoji='⭐',style=discord.ButtonStyle.success,custom_id='gtk:favorite:v1',row=2)
     async def favorite_button(self,i:discord.Interaction,button:discord.ui.Button):
         await self.quick_bookmark(i,'favorite')
     async def quick_bookmark(self,i,kind):
@@ -146,34 +166,26 @@ class DeclineView(discord.ui.View):
     async def handle(self,i,action):
         if not participant(i) or not i.message:return await say(i,'Only the two participants can use this button.')
         if i.message.author.id!=client.user.id:return await say(i,'This is not a bot question.')
-        entry=await mobile.begin_external(i)
-        async with mobile.ENTRY_LOCKS.setdefault(mobile.panel_key(i),asyncio.Lock()):
-            await self.handle_locked(i,action,entry)
-    async def handle_locked(self,i,action,entry):
-        if entry is not None:entry=mobile.active_panel(i) or entry
+        # Public vote interactions acknowledge immediately, independent of private-menu locks.
+        await i.response.defer(thinking=False)
+        await self.handle_locked(i,action,None)
+    async def handle_locked(self,i,action,entry=None):
         async with lock:
-            before_events=len(s['skip_events'])
-            status=core.vote_postpone(s,i.message.id,i.user.id,i.channel_id,PEOPLE,now()) if action=='postpone' else core.request_replacement(s,i.message.id,i.user.id,i.channel_id,PEOPLE,action)
-            if status=='invalid':
-                if entry is not None:return await i.followup.send('Action unavailable.',ephemeral=True,allowed_mentions=no_mentions)
-                return await mobile.finish_external(i,'Action unavailable.',mobile.home_view(i,'personal'),None)
-            await persist()
-            await refresh_question_view(str(i.message.id),i.message)
-            if status=='queued' and not s['pending']:
-                try:await post_replacement(str(i.message.id))
-                except Exception as e:logging.warning('Replacement pending: %s',type(e).__name__)
-            original=s['posts'][str(i.message.id)]
-            if original.get('replaced_by'):text='Replacement posted.'
-            elif status=='waiting':text='Waiting for the other vote.'
-            elif status in ('exhausted','unavailable') or not original.get('replacement_requested'):text='No replacement available yet.'
-            else:text='Replacement queued.'
-            if s['settings']['log_channel'] and len(s['skip_events'])>before_events:
-                await notify('Question vote updated.',kind='log')
-        # Public actions never replace an already open personal or owner menu.
-        if entry is None:
-            await mobile.finish_external(i,text,UndoDecline(i,i.message.id),None)
-        elif status in ('exhausted','unavailable'):
-            await i.followup.send(text,ephemeral=True,allowed_mentions=no_mentions)
+            status=core.toggle_question_vote(s,i.message.id,i.user.id,i.channel_id,PEOPLE,action,now())
+            if status not in ('invalid','unavailable'):
+                await persist()
+            if status!='invalid':
+                refreshed=await refresh_question_view(str(i.message.id),i.message,force=True)
+            else:refreshed=False
+        # A queued replacement belongs to the scheduler. Do not hold the interaction
+        # open waiting for a new question or a log-channel network request.
+        if status in ('invalid','unavailable','exhausted'):
+            await i.followup.send('Question action unavailable.' if status!='exhausted' else 'No replacement available.',ephemeral=True,allowed_mentions=no_mentions)
+        elif not refreshed:
+            await i.followup.send('Vote saved. Button update pending.',ephemeral=True,allowed_mentions=no_mentions)
+        logging.info('Question vote %s: %s (post %s)',action,status,i.message.id)
+        if status in ('waiting','cleared','queued','exhausted') and s['settings']['log_channel']:
+            await notify('Question vote '+('cleared.' if status=='cleared' else 'updated.'),kind='log')
 
 class UndoDecline(mobile.Panel):
     def __init__(self,i,post):
@@ -188,24 +200,24 @@ class UndoDecline(mobile.Panel):
         await mobile.display(i,'Vote cleared. Posted replacements stay posted.',mobile.home_view(i,'personal'))
 
 def question_view(p):
-    return DeclineView(p.get('skip_mode','one'),vote_count=core.skip_vote_count(p,PEOPLE),closed=bool(p.get('replacement_requested') or p.get('replaced_by')),uncomfortable_count=core.action_vote_count(p,PEOPLE,'uncomfortable'),postpone_count=core.action_vote_count(p,PEOPLE,'postpone'))
+    return DeclineView(p.get('skip_mode','one'),vote_count=core.skip_vote_count(p,PEOPLE),closed=core.vote_locked(s,p),uncomfortable_count=core.action_vote_count(p,PEOPLE,'uncomfortable'),postpone_count=core.action_vote_count(p,PEOPLE,'postpone'))
 
 def component_signature(rows):
     return [[(c['custom_id'],c.get('label'),int(c['style']),bool(c.get('disabled',False))) for c in row.get('components',[]) if c.get('custom_id')] for row in rows]
 
-async def refresh_question_view(pid,message=None):
+async def refresh_question_view(pid,message=None,force=False):
     """Call under the state lock. Rebuild from persisted votes, not cached UI state."""
     pid=str(pid);view_refresh_queue.pop(pid,None)
     p=s['posts'].get(pid)
     if not p:return False
     try:
         if message is None:
-            ch=await channel(p['channel']);message=await ch.fetch_message(int(pid))
+            ch=await channel(p['channel']);message=await asyncio.wait_for(ch.fetch_message(int(pid)),timeout=8)
         if str(message.id)!=pid or str(message.channel.id)!=p['channel'] or message.author.id!=client.user.id:return False
         view=question_view(p)
         actual=[row.to_dict() for row in message.components]
-        if component_signature(actual)!=component_signature(view.to_components()):
-            await message.edit(view=view,allowed_mentions=no_mentions)
+        if force or component_signature(actual)!=component_signature(view.to_components()):
+            await asyncio.wait_for(message.edit(view=view,allowed_mentions=no_mentions),timeout=8)
         return True
     except (discord.NotFound,discord.Forbidden):
         logging.warning('Question button refresh unavailable for message %s',pid)
@@ -249,7 +261,7 @@ async def send_payload(ch,p,preview=False,ping=False):
         if data['footer']:em.set_footer(text=data['footer'])
         kw['embed']=em
     else:kw['suppress_embeds']=True
-    return await ch.send(**kw)
+    return await asyncio.wait_for(ch.send(**kw),timeout=20)
 async def reconcile():
     p=s['pending']
     if not p:return True
@@ -257,7 +269,7 @@ async def reconcile():
     # Reconcile a send with uncertain outcome. Fail closed if not provable; manual resolution in menu.
     matches=[]
     async for m in ch.history(limit=200,after=start,oldest_first=True):
-        if m.author.id!=client.user.id or str(m.id) in s.get('reset_cleanup',{}):continue
+        if m.author.id!=client.user.id or str(m.id) in s.get('reset_cleanup',{}) or str(m.id) in s['posts']:continue
         ok=presentation.matches(m,p)
         if ok:matches.append(m)
     if len(matches)==1:
@@ -271,6 +283,7 @@ async def post(scheduled=False,qid=None,replacement_for=None):
     cfg=s['settings'];ch=await channel(s['posts'][replacement_for]['channel'] if replacement_for else cfg['channel'])
     # The entire mixed pool is meant for a private adult channel; no intimacy progression lock.
     if not ch.is_nsfw():raise ValueError('Set the private posting channel as age-restricted (18+) before posting.')
+    if cfg.get('mode')=='embed' and not ch.permissions_for(ch.guild.me).embed_links:raise ValueError('Bot needs Embed Links in the question channel, or change appearance to Plain Text.')
     if replacement_for:q=core.choose_replacement(s,replacement_for)
     elif qid is None:q=core.choose(s,True,scheduled)
     else:q=next((x for x in core.available(s) if x['id']==qid),None)
@@ -280,11 +293,20 @@ async def post(scheduled=False,qid=None,replacement_for=None):
     p=make_payload(q,ch,scheduled)
     if replacement_for:p['replacement_for']=replacement_for
     presentation.render(p)  # validate length before creating pending delivery
+    p['delivery_phase']='prepared'
     s['pending']=p;await persist()
+    return await deliver_pending(ch,p)
+
+async def deliver_pending(ch,p):
+    # Only a durable PREPARED record proves that no send was attempted.
+    # Keep legacy/attempted sends fail-closed until they can be reconciled.
+    if s['pending'] is not p or p.get('delivery_phase')!='prepared':raise ValueError('Pending delivery is not safe to dispatch.')
+    p['delivery_phase']='dispatching';await persist()
     try:m=await send_payload(ch,p)
     except discord.HTTPException as e:
         if e.status in (400,401,403,404):s['pending']=None;await persist()
         raise
+    replacement_for=p.get('replacement_for');scheduled=p['scheduled']
     core.commit_post(s,p,m.id);await persist()
     if replacement_for:await refresh_question_view(str(replacement_for))
     if scheduled or replacement_for:
@@ -296,7 +318,11 @@ async def post_replacement(original):
     p=s['posts'][original]
     if p.get('replaced_by') or not p.get('replacement_requested'):return
     if not core.choose_replacement(s,original):
-        p.pop('replacement_requested',None);await persist();await refresh_question_view(original);return
+        p.pop('replacement_requested',None)
+        if p.pop('postponed',False):
+            hold=s['postponed'].get(str(p['qid']))
+            if hold and hold['post']==original:s['postponed'].pop(str(p['qid']),None)
+        await persist();await refresh_question_view(original);return
     return await post(False,replacement_for=original)
 
 class Client(discord.Client):
@@ -316,8 +342,9 @@ class Client(discord.Client):
         view_refresh_queue.update(dict.fromkeys(reversed(s['posts'])))
         await self.tree.sync(guild=discord.Object(id=GUILD));ticker.start();button_refresh.start();history_refresh.start()
     async def on_ready(self):
-        logging.info('Bot v3.9.5 ready; guild=%s question_channel=%s message_content=%s active_question=%s tracking=%s/%s',GUILD,s['settings']['channel'],self.intents.message_content,s.get('question_boundaries',{}).get(str(s['settings']['channel'])) in s['posts'],sum(bool(s['consent'].get(str(u)) and s.get('channel_tracking',{}).get(str(u))) for u in PEOPLE),len(PEOPLE))
+        logging.info('Bot v3.9.7 ready; guild=%s question_channel=%s message_content=%s active_question=%s tracking=%s/%s',GUILD,s['settings']['channel'],self.intents.message_content,s.get('question_boundaries',{}).get(str(s['settings']['channel'])) in s['posts'],sum(bool(s['consent'].get(str(u)) and s.get('channel_tracking',{}).get(str(u))) for u in PEOPLE),len(PEOPLE))
         logging.info('Owner archive status: %s',core.archive.health(s))
+        logging.info('Schedule startup: status=%s due=%s remaining=%s time=%s zone=%s pending=%s',s['schedule']['status'],s['schedule']['due'],s['schedule']['remaining'],s['settings']['time'],s['settings']['zone'],bool(s['pending']))
         missing=sum(not bool(s['consent'].get(str(u)) and s.get('channel_tracking',{}).get(str(u))) for u in PEOPLE)
         if missing:logging.info('Automatic answer tracking: %s participant(s) not enabled; owner can record their agreed choice in Data Administration',missing)
     async def on_message(self,m):
@@ -356,26 +383,64 @@ class Client(discord.Client):
             await persist()
 client=Client()
 
-@tasks.loop(seconds=20)
+async def scheduler_pass():
+    # Caller serializes state; all network operations are bounded. An ambiguous
+    # pending delivery must be reconciled, never silently retried or discarded.
+    if s['pending']:
+        p=s['pending']
+        if p.get('delivery_phase')=='prepared':
+            ch=await channel(p['channel'])
+            if not ch.is_nsfw():raise ValueError('Set the question channel as age-restricted before posting.')
+            if p.get('mode')=='embed' and not ch.permissions_for(ch.guild.me).embed_links:raise ValueError('Bot needs Embed Links in the question channel.')
+            await deliver_pending(ch,p)
+        elif not await asyncio.wait_for(reconcile(),timeout=30):
+            scheduler_report('Blocked','Unconfirmed question delivery. Open /owner > Schedule > Resolve pending send.')
+            return
+    if core.migrate(s) | core.archive.prune(s):await persist()
+    replacement=core.next_replacement(s)
+    replacement_error=False
+    if replacement:
+        try:await post_replacement(replacement)
+        except Exception:
+            replacement_error=True
+            logging.exception('Replacement delivery failed; will reconcile or retry')
+    if s['pending']:
+        scheduler_report('Blocked','Replacement delivery unconfirmed; reconciling on next check.')
+        return
+    if core.due_now(s,now()):
+        scheduler_report('Posting','Daily question is due')
+        await post(True)
+    if replacement_error:
+        scheduler_report('Failed','Replacement delivery failed; check Railway logs. Will retry safely.')
+        return
+    sc=s['schedule'];cfg=s['settings']
+    scheduler_report('Running',f"Schedule {sc['status']}; {sc['remaining']} days remaining; next {sc['due'] or 'not scheduled'} at {cfg['time']} ({cfg['zone']})")
+
+@tasks.loop(seconds=5)
 async def ticker():
     if not client.is_ready():return
-    async with lock:
+    try:
+        # A slow management action must not make the scheduler silently disappear.
+        await asyncio.wait_for(lock.acquire(),timeout=30)
         try:
-            if s['pending'] and not await reconcile():return
-            if core.migrate(s) | core.archive.prune(s):await persist()
-            replacement=core.next_replacement(s)
-            if replacement:
-                try:await post_replacement(replacement)
-                except Exception as e:logging.warning('Replacement pending: %s',type(e).__name__)
-            if not s['pending'] and core.due_now(s,now()):await post(True)
-        except discord.HTTPException as e:
-            # Explicit 4xx rejected except rate limit/ambiguous. Avoid consuming a question.
-            if s['pending'] and e.status in (400,401,403,404):s['pending']=None;await persist()
-            logging.warning('Scheduled send rejected: HTTP %s',e.status)
-        except Exception as e:logging.warning('Scheduler: %s',type(e).__name__)
-        if s['notice'] and await notify(s['notice'].replace('/menu → Schedule','/owner → Schedule')):s['notice']=None;await persist()
+            await scheduler_pass()
+            if s['notice'] and await notify(s['notice'].replace('/menu → Schedule','/owner → Schedule')):
+                s['notice']=None;await persist()
+        finally:lock.release()
+    except discord.HTTPException as e:
+        scheduler_report('Failed',f'Discord HTTP {e.status}; check question channel permissions')
+        logging.exception('Scheduler Discord request failed')
+    except Exception as e:
+        scheduler_report('Failed',str(e)[:250] if isinstance(e,ValueError) else type(e).__name__)
+        logging.exception('Scheduler check failed; next check will retry safely')
+
 @ticker.before_loop
 async def before():await client.wait_until_ready()
+
+@ticker.error
+async def ticker_error(error):
+    scheduler_report('Failed',f'Scheduler loop terminated: {type(error).__name__}')
+    logging.error('Scheduler stopped unexpectedly',exc_info=(type(error),error,error.__traceback__))
 
 async def cleanup_reset_post():
     """Process one durable cleanup item. Never delete a participant's messages."""
@@ -401,9 +466,12 @@ async def cleanup_reset_post():
 async def button_refresh():
     # One stored post per pass; avoid a burst of edits and repair stale layouts after restart.
     if not client.is_ready():return
-    async with lock:
-        await cleanup_reset_post()
-        if view_refresh_queue:await refresh_question_view(next(iter(view_refresh_queue)))
+    try:
+        async with lock:
+            await asyncio.wait_for(cleanup_reset_post(),timeout=30)
+            if view_refresh_queue:await refresh_question_view(next(iter(view_refresh_queue)))
+    except Exception:
+        logging.exception('Question button maintenance failed; will retry')
 @button_refresh.before_loop
 async def before_buttons():await client.wait_until_ready()
 
@@ -440,7 +508,7 @@ FIELDS={
 def can(i,p):return (i.guild_id==GUILD and i.user.id==OWNER) if p=='owner' else participant(i) if p=='participant' else skip_logs_allowed(i) if p=='skip_logs' else allowed(i,p)
 def dashboard(i):
     if not allowed(i,'dashboard'):return '**Get to Know Each Other**\nChoose a permitted feature.'
-    sc=s['schedule'];cfg=s['settings'];return f"**Get to Know Each Other**\nStatus: {sc['status']}\nAvailable: {len(core.available(s))} | Posts: {len(s['posts'])}\nDays remaining: {sc['remaining']}\nDaily time: {cfg['time']} ({cfg['zone']})\nSkip mode: {cfg['skip_mode']}\nNext due date: {sc['due'] or 'Not scheduled'}\nPending send: {'yes' if s['pending'] else 'no'}"
+    sc=s['schedule'];cfg=s['settings'];return f"**Get to Know Each Other**\nStatus: {sc['status']}\nAvailable: {len(core.available(s))} | Posts: {len(s['posts'])}\nDays remaining: {sc['remaining']}\nDaily time: {cfg['time']} ({cfg['zone']})\nSkip mode: {cfg['skip_mode']}\nNext due date: {sc['due'] or 'Not scheduled'}\nPending send: {'yes' if s['pending'] else 'no'}\nScheduler: {scheduler_state['status']} · {scheduler_state['detail']}\nLast check: {scheduler_state['last_check'] or 'Not checked yet'}"
 @client.tree.command(name='menu',description='Open your personal question menu',guild=discord.Object(id=GUILD))
 async def menu(i:discord.Interaction):
     await mobile.open_home(i)

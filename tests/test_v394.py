@@ -19,7 +19,7 @@ class VoteActions(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(core.request_replacement(self.s,1,10,123,PEOPLE,'skip'),'queued')
         v=self.e['question_view'](self.p)
         self.assertEqual(v.decline_button.label,'Uncomfortable to Answer (1/2)');self.assertEqual(v.vote_skip.label,'Vote Skip (2/2)')
-        self.assertFalse(core.is_declined(self.s,1,10));self.assertTrue(v.decline_button.disabled)
+        self.assertFalse(core.is_declined(self.s,1,10));self.assertFalse(v.decline_button.disabled)
     def test_both_uncomfortable_reaches_two(self):
         for u in (9,10):core.request_replacement(self.s,1,u,123,PEOPLE,'uncomfortable')
         v=self.e['question_view'](self.p);self.assertEqual(v.decline_button.label,'Uncomfortable to Answer (2/2)');self.assertEqual(v.vote_skip.label,'Vote Skip (2/2)')
@@ -45,11 +45,11 @@ class VoteActions(unittest.IsolatedAsyncioTestCase):
         await v.handle_locked(i,'uncomfortable',entry);self.e['mobile'].finish_external.assert_not_awaited();i.followup.send.assert_not_awaited();self.assertEqual(msg.edit.call_args.kwargs['view'].vote_skip.label,'Vote Skip (1/2)');self.assertEqual(msg.edit.call_args.kwargs['view'].decline_button.label,'Uncomfortable to Answer (1/2)')
     async def test_postpone_handler_short_feedback_and_queues_once(self):
         v=self.e['question_view'](self.p);msg=test_v24.message(v)
-        for uid in (9,9,10):
+        for uid in (9,9,9,10):
             i=types.SimpleNamespace(message=msg,user=types.SimpleNamespace(id=uid),channel_id=123)
             await v.handle_locked(i,'postpone',None)
-        self.e['post_replacement'].assert_awaited_once_with('1');self.assertEqual(msg.edit.call_args.kwargs['view'].postpone_button.label,'Postpone Question (2/2)')
-        self.assertEqual([c.args[1] for c in self.e['mobile'].finish_external.await_args_list],['Waiting for the other vote.','Waiting for the other vote.','Replacement queued.'])
+        self.e['post_replacement'].assert_not_awaited();self.assertEqual(core.next_replacement(self.s),'1');self.assertEqual(msg.edit.call_args.kwargs['view'].postpone_button.label,'Postpone Question (2/2)')
+        self.e['mobile'].finish_external.assert_not_awaited()
 
 class MenuActions(unittest.IsolatedAsyncioTestCase):
     def setUp(self):
