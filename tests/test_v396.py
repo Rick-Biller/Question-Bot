@@ -42,7 +42,7 @@ class ReversibleVotes(unittest.IsolatedAsyncioTestCase):
         i=types.SimpleNamespace(message=msg,user=types.SimpleNamespace(id=9),channel_id=123,followup=types.SimpleNamespace(send=AsyncMock()))
         for a in ('uncomfortable','uncomfortable','postpone','postpone','skip','skip'):
             await v.handle_locked(i,a,entry)
-        updated=msg.edit.call_args.kwargs['view'];self.assertEqual(updated.vote_skip.label,'Vote Skip (0/2)');self.assertEqual(updated.decline_button.label,'Uncomfortable to Answer (0/2)');self.assertEqual(updated.postpone_button.label,'Postpone Question (0/2)');e['mobile'].finish_external.assert_not_awaited();e['post_replacement'].assert_not_awaited();self.assertEqual(e['persist'].await_count,6)
+        updated=msg.edit.call_args.kwargs['view'];self.assertEqual(updated.vote_skip.label,'Vote Skip (0/2)');self.assertEqual(updated.decline_button.label,'Uncomfortable to Answer (0/2)');self.assertEqual(updated.postpone_button.label,'Postpone Question (0/2)');e['mobile'].finish_external.assert_not_awaited();e['post_replacement'].assert_not_awaited();self.assertEqual(e['persist'].await_count,12) # vote state and confirmed layout checkpoint
 
 class FreshPrivatePanels(unittest.IsolatedAsyncioTestCase):
     def setUp(self):

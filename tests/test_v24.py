@@ -1,6 +1,7 @@
 """Actual question view class and refresh/interaction functions, with local Discord doubles."""
 from __future__ import annotations
 import ast, asyncio, logging, tempfile, types, unittest
+from datetime import timedelta
 from pathlib import Path
 from unittest.mock import AsyncMock
 from copy import deepcopy
@@ -26,9 +27,9 @@ class NotFound(Exception):pass
 class Forbidden(Exception):pass
 fake=types.SimpleNamespace(ui=types.SimpleNamespace(View=View,button=button,Button=Button),ButtonStyle=types.SimpleNamespace(primary=1,secondary=2,success=3,danger=4),NotFound=NotFound,Forbidden=Forbidden)
 def env_for(s):
-    src=ast.parse((ROOT/'bot.py').read_text());names={'DeclineView','LegacyKeepView','question_view','component_signature','refresh_question_view','queue_vote_refreshes'}
+    src=ast.parse((ROOT/'bot.py').read_text());names={'DeclineView','LegacyKeepView','question_view','component_signature','refresh_question_view','queue_vote_refreshes','desired_button_signature','queue_startup_refreshes','next_button_refresh'}
     code=ast.Module(body=[ast.ImportFrom(module='__future__',names=[ast.alias(name='annotations')],level=0)]+[x for x in src.body if getattr(x,'name',None) in names],type_ignores=[]);ast.fix_missing_locations(code)
-    e=dict(now=lambda:NOW,discord=fake,PEOPLE=PEOPLE,core=core,s=s,asyncio=asyncio,logging=logging,client=types.SimpleNamespace(user=types.SimpleNamespace(id=99)),view_refresh_queue={},no_mentions=object(),lock=asyncio.Lock(),persist=AsyncMock(),participant=lambda i:i.user.id in PEOPLE,UndoDecline=lambda *args:None,mobile=types.SimpleNamespace(finish_external=AsyncMock(),home_view=lambda *args:None),post_replacement=AsyncMock(),notify=AsyncMock())
+    e=dict(now=lambda:NOW,timedelta=timedelta,BUTTON_RETRY_SECONDS=30,discord=fake,PEOPLE=PEOPLE,core=core,s=s,asyncio=asyncio,logging=logging,client=types.SimpleNamespace(user=types.SimpleNamespace(id=99)),view_refresh_queue={},no_mentions=object(),lock=asyncio.Lock(),persist=AsyncMock(),participant=lambda i:i.user.id in PEOPLE,UndoDecline=lambda *args:None,mobile=types.SimpleNamespace(finish_external=AsyncMock(),home_view=lambda *args:None),post_replacement=AsyncMock(),notify=AsyncMock())
     exec(compile(code,str(ROOT/'bot.py'),'exec'),e);return e
 def rows(view):return [types.SimpleNamespace(to_dict=lambda row=row:row) for row in view.to_components()]
 def message(view):return types.SimpleNamespace(id=1,channel=types.SimpleNamespace(id=123),author=types.SimpleNamespace(id=99),components=rows(view),edit=AsyncMock())

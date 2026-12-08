@@ -366,8 +366,14 @@ test_paused_schedule_does_not_post (test_v397.ScheduleRegression.test_paused_sch
 test_prepared_pending_resumes_without_requiring_manual_repair (test_v397.ScheduleRegression.test_prepared_pending_resumes_without_requiring_manual_repair) ... ok
 test_rejected_send_retries_next_pass_without_consuming_question (test_v397.ScheduleRegression.test_rejected_send_retries_next_pass_without_consuming_question) ... ok
 test_vote_replacement_drained_by_scheduler (test_v397.ScheduleRegression.test_vote_replacement_drained_by_scheduler) ... ok
+test_changed_votes_or_layout_requeues_after_restart (test_v398.ButtonMaintenance.test_changed_votes_or_layout_requeues_after_restart) ... ok
+test_failed_checkpoint_is_not_treated_as_saved (test_v398.ButtonMaintenance.test_failed_checkpoint_is_not_treated_as_saved) ... ok
+test_failed_patch_is_delayed_and_not_checkpointed (test_v398.ButtonMaintenance.test_failed_patch_is_delayed_and_not_checkpointed) ... ok
+test_maintenance_pacing (test_v398.ButtonMaintenance.test_maintenance_pacing) ... ok
+test_matching_layout_checkpoints_without_patch_and_survives_restart (test_v398.ButtonMaintenance.test_matching_layout_checkpoints_without_patch_and_survives_restart) ... ok
+test_rapid_vote_undo_updates_stale_interaction_snapshot (test_v398.ButtonMaintenance.test_rapid_vote_undo_updates_stale_interaction_snapshot) ... ok
 
 ----------------------------------------------------------------------
-Ran 368 tests in 3.241s
+Ran 374 tests in 3.865s
 
 OK (skipped=1)

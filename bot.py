@@ -20,7 +20,9 @@ PEOPLE={int(x.strip()) for x in os.environ['PARTICIPANT_IDS'].split(',') if x.st
 if len(PEOPLE)!=2:raise RuntimeError('PARTICIPANT_IDS must contain exactly two distinct users')
 store=None; s=None; lock=asyncio.Lock(); no_mentions=discord.AllowedMentions.none()
 now=lambda:datetime.now(timezone.utc)
-view_refresh_queue={}  # Ordered, in-memory retry queue; rebuilt from stored posts at startup.
+view_refresh_queue={}  # Ordered retry queue: None = ready; datetime = retry after.
+BUTTON_MAINTENANCE_INTERVAL=15
+BUTTON_RETRY_SECONDS=30
 scheduler_state={'status':'Starting','last_check':None,'detail':'Waiting for Discord'}
 
 # Bounded Discord requests avoid indefinitely holding the state lock. A timed-out send
@@ -203,11 +205,26 @@ def question_view(p):
     return DeclineView(p.get('skip_mode','one'),vote_count=core.skip_vote_count(p,PEOPLE),closed=core.vote_locked(s,p),uncomfortable_count=core.action_vote_count(p,PEOPLE,'uncomfortable'),postpone_count=core.action_vote_count(p,PEOPLE,'postpone'))
 
 def component_signature(rows):
-    return [[(c['custom_id'],c.get('label'),int(c['style']),bool(c.get('disabled',False))) for c in row.get('components',[]) if c.get('custom_id')] for row in rows]
+    return [[(c['custom_id'],c.get('label'),int(c['style']),bool(c.get('disabled',False)),
+              (c.get('emoji') or {}).get('id'),(c.get('emoji') or {}).get('name'),bool((c.get('emoji') or {}).get('animated',False)))
+             for c in row.get('components',[]) if c.get('custom_id')] for row in rows]
+
+def desired_button_signature(p):
+    return repr(component_signature(question_view(p).to_components()))
+
+def queue_startup_refreshes():
+    # Only a successfully verified/edited layout may be skipped on later restarts.
+    for pid,p in reversed(list(s['posts'].items())):
+        if p.get('button_sync_signature')!=desired_button_signature(p):
+            view_refresh_queue[pid]=None
+
+def next_button_refresh():
+    stamp=now()
+    return next((pid for pid,when in view_refresh_queue.items() if when is None or when<=stamp),None)
 
 async def refresh_question_view(pid,message=None,force=False):
     """Call under the state lock. Rebuild from persisted votes, not cached UI state."""
-    pid=str(pid);view_refresh_queue.pop(pid,None)
+    pid=str(pid);was_queued=pid in view_refresh_queue;view_refresh_queue.pop(pid,None)
     p=s['posts'].get(pid)
     if not p:return False
     try:
@@ -216,16 +233,27 @@ async def refresh_question_view(pid,message=None,force=False):
         if str(message.id)!=pid or str(message.channel.id)!=p['channel'] or message.author.id!=client.user.id:return False
         view=question_view(p)
         actual=[row.to_dict() for row in message.components]
-        if force or component_signature(actual)!=component_signature(view.to_components()):
+        desired=component_signature(view.to_components())
+        # A cached interaction can be stale; the durable stamp lets us avoid an
+        # identical PATCH only when the current desired state was actually confirmed.
+        signature=repr(desired)
+        if (force and (was_queued or p.get('button_sync_signature')!=signature)) or (not force and component_signature(actual)!=desired):
             await asyncio.wait_for(message.edit(view=view,allowed_mentions=no_mentions),timeout=8)
+        if p.get('button_sync_signature')!=signature:
+            p['button_sync_signature']=signature
+            try:await persist()
+            except BaseException:
+                # Do not falsely mark a layout durable if database persistence fails.
+                p.pop('button_sync_signature',None)
+                raise
         return True
     except (discord.NotFound,discord.Forbidden):
         logging.warning('Question button refresh unavailable for message %s',pid)
         return False
     except Exception:
         # Delivery / display failures must not undo a persisted vote or replacement.
-        view_refresh_queue[pid]=None
-        logging.exception('Question button refresh failed for message %s',pid)
+        view_refresh_queue[pid]=now()+timedelta(seconds=BUTTON_RETRY_SECONDS)
+        logging.exception('Question button refresh failed for message %s; delayed retry',pid)
         return False
 
 def queue_vote_refreshes(user):
@@ -307,6 +335,8 @@ async def deliver_pending(ch,p):
         if e.status in (400,401,403,404):s['pending']=None;await persist()
         raise
     replacement_for=p.get('replacement_for');scheduled=p['scheduled']
+    if getattr(m,'components',None):
+        p['button_sync_signature']=repr(component_signature([row.to_dict() for row in m.components]))
     core.commit_post(s,p,m.id);await persist()
     if replacement_for:await refresh_question_view(str(replacement_for))
     if scheduled or replacement_for:
@@ -339,10 +369,11 @@ class Client(discord.Client):
         self.add_view(DeclineView())
         self.add_view(DeclineView(preview=True))
         self.add_view(LegacyKeepView())
-        view_refresh_queue.update(dict.fromkeys(reversed(s['posts'])))
+        queue_startup_refreshes()
+        logging.info('Historical button synchronization: %s posts require verification',len(view_refresh_queue))
         await self.tree.sync(guild=discord.Object(id=GUILD));ticker.start();button_refresh.start();history_refresh.start()
     async def on_ready(self):
-        logging.info('Bot v3.9.7 ready; guild=%s question_channel=%s message_content=%s active_question=%s tracking=%s/%s',GUILD,s['settings']['channel'],self.intents.message_content,s.get('question_boundaries',{}).get(str(s['settings']['channel'])) in s['posts'],sum(bool(s['consent'].get(str(u)) and s.get('channel_tracking',{}).get(str(u))) for u in PEOPLE),len(PEOPLE))
+        logging.info('Bot v3.9.8 ready; guild=%s question_channel=%s message_content=%s active_question=%s tracking=%s/%s',GUILD,s['settings']['channel'],self.intents.message_content,s.get('question_boundaries',{}).get(str(s['settings']['channel'])) in s['posts'],sum(bool(s['consent'].get(str(u)) and s.get('channel_tracking',{}).get(str(u))) for u in PEOPLE),len(PEOPLE))
         logging.info('Owner archive status: %s',core.archive.health(s))
         logging.info('Schedule startup: status=%s due=%s remaining=%s time=%s zone=%s pending=%s',s['schedule']['status'],s['schedule']['due'],s['schedule']['remaining'],s['settings']['time'],s['settings']['zone'],bool(s['pending']))
         missing=sum(not bool(s['consent'].get(str(u)) and s.get('channel_tracking',{}).get(str(u))) for u in PEOPLE)
@@ -462,14 +493,15 @@ async def cleanup_reset_post():
     queue.pop(pid,None);view_refresh_queue.pop(pid,None)
     await persist()
 
-@tasks.loop(seconds=3)
+@tasks.loop(seconds=BUTTON_MAINTENANCE_INTERVAL)
 async def button_refresh():
-    # One stored post per pass; avoid a burst of edits and repair stale layouts after restart.
-    if not client.is_ready():return
+    # Background maintenance yields to interactive/scheduler work and avoids bursts.
+    if not client.is_ready() or lock.locked():return
     try:
         async with lock:
             await asyncio.wait_for(cleanup_reset_post(),timeout=30)
-            if view_refresh_queue:await refresh_question_view(next(iter(view_refresh_queue)))
+            pid=next_button_refresh()
+            if pid is not None:await refresh_question_view(pid)
     except Exception:
         logging.exception('Question button maintenance failed; will retry')
 @button_refresh.before_loop

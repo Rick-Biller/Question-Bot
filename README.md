@@ -1,3 +1,12 @@
+# v3.9.8 — Historical button synchronization and API pacing
+
+- Startup queues only question posts without a matching, durably confirmed component signature. A successful fresh read or edit records the signature in the existing state; newly sent messages use the returned Discord components as their initial signature. Existing posts are verified once and unchanged layouts are not PATCHed. Later vote changes and layout revisions remain eligible for refresh.
+- Background question-button maintenance runs every 15 seconds instead of every 3 seconds, yields when the state lock is busy, and processes at most one question layout per pass. Reset-message cleanup also runs on this slower maintenance interval. Failed transient refreshes retry after 30 seconds without blocking ready jobs. Discord library rate-limit handling and error logging remain enabled. User-triggered vote updates still execute immediately; stale interaction snapshots do not defeat a required counter update. No promise of zero Discord 429s, especially during the initial historical upgrade or rapid manual actions.
+- Preserve the active schedule, next due date, all existing questions, archive, sharing permissions, database and encryption key. No new Railway variables or database reset. The supplied v3.9.7 startup logs report an active schedule with 28 days remaining and next due December 9, 2026 at 00:01 Eastern; whether December 8 was delivered is not proven by those lines. Tracking remains 1/2 until the other participant's agreed settings are recorded.
+- Validation: 374 tests discovered, 373 passed, 1 optional live PostgreSQL test skipped. Six new regression tests, plus one existing expectation updated for the extra durable layout checkpoint. Python compilation and ZIP integrity checked. Local simulated Discord transport and real SQLite only; no live deployment or measured 429 reduction yet. Genuine warnings and errors are not suppressed.
+
+---
+
 # v3.9.7 — Scheduler and interaction repair
 
 Upgrade in place: keep the existing database, `ANSWER_ARCHIVE_KEY`, one replica and the v3.9.5 graceful shutdown configuration. No new variables.
