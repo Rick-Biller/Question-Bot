@@ -54,6 +54,7 @@ def bind(bot):
 def permission(a):return next(p for group in B.ACTIONS.values() for _,action,p in group if action==a)
 def action_group(a):return next(k for k,opts in B.ACTIONS.items() if any(x[1]==a for x in opts))
 def action_allowed(i,a,p=None):
+    if a=='owner_collection' and (i.guild_id!=B.GUILD or i.user.id!=B.OWNER):return False
     try:expected=permission(a)
     except StopIteration:return False
     return (p is None or p==expected) and B.can(i,expected)
@@ -499,11 +500,7 @@ async def route(i,name,a):
     if a in ('browse','specific','preview','edit','toggle','recycle','revisit','history','collection','unbookmark','bookmark','answers','clear_decline','skip_history'):
         kind='pool' if a in ('browse','specific','preview','edit','toggle','recycle') else 'collection' if a in ('collection','unbookmark') else 'skip' if a=='skip_history' else 'posts'
         return await browse(i,name,kind,'all','',0,a)
-    if a=='owner_collection':
-        if not i.response.is_done():await i.response.defer(thinking=False)
-        v=Panel(i,group_scope(name));opts=[(await member_label(i,x),str(x),False) for x in sorted(B.PEOPLE)]
-        async def selected(j,target):await browse(j,name,'collection','all','',0,a,target)
-        v.choices(opts,selected,columns=1);v.nav(lambda j:section(j,name));return await display(i,'**Participant Collections**\nChoose a participant by display name and Discord ID. Owner access requires participant consent.',v,deferred=True)
+    if a=='owner_collection':return await owner_collection_picker(i)
     if a in ('start','extend'):
         v=Panel(i)
         for k,n in enumerate((15,30,60,90,180,365)):
@@ -575,6 +572,85 @@ def rows_for(i,kind,filter,query,target=None):
     if kind=='skip':
         return [(str(n),r['question'],f"{r['action']} • {getattr(i.guild.get_member(int(r['user'])), 'display_name', r['user'])}",r) for n,r in enumerate(core.skip_history(s,i.user.id,query,target or '',filter)) if visible(i,r)]
     return []
+
+async def owner_collection_picker(i):
+    if not permitted(i,'owner_collection'):return await panel_error(i,'Owner only.')
+    if not i.response.is_done():await i.response.defer(thinking=False)
+    v=Panel(i,'owner');opts=[(await member_label(i,x),str(x),False) for x in sorted(B.PEOPLE)]
+    async def selected(j,target):await owner_collection_page(j,target)
+    v.choices(opts,selected,columns=1)
+    v.nav(lambda j:home(j,'owner'))
+    await display(i,'**👥 Participant Collections**\nChoose a participant to view their saved questions and favorites.',v,deferred=True)
+
+async def collection_channels(i,rows):
+    """Resolve cache misses without bypassing channel visibility or history permissions."""
+    async def lookup(cid):
+        ch=B.client.get_channel(cid)
+        if ch is None:
+            getter=getattr(i.guild,'get_channel',None)
+            if getter:ch=getter(cid)
+        if ch is None and hasattr(B.client,'fetch_channel'):
+            try:ch=await asyncio.wait_for(B.client.fetch_channel(cid),timeout=10)
+            except (discord.HTTPException,asyncio.TimeoutError):return cid,False
+        if not ch or getattr(getattr(ch,'guild',None),'id',B.GUILD)!=B.GUILD:return cid,False
+        permissions=ch.permissions_for(i.user)
+        return cid,bool(permissions.view_channel and getattr(permissions,'read_message_history',False))
+    ids={int(r['channel']) for r in rows}
+    # Bound concurrent lookups; most calls hit the local Discord cache.
+    result={}
+    ids=list(ids)
+    for n in range(0,len(ids),4):result.update(await asyncio.gather(*(lookup(cid) for cid in ids[n:n+4])))
+    return result
+
+async def owner_collection_page(i,target,filter='all',query='',index=0):
+    if not permitted(i,'owner_collection'):return await panel_error(i,'Owner only.')
+    target=str(target)
+    if target not in {str(x) for x in B.PEOPLE}:return await owner_collection_picker(i)
+    await ack_history(i)
+    label=display_author(await member_label(i,target));v=Panel(i,'owner')
+    async def back(j):await owner_collection_picker(j)
+    async def reload(j,f=filter,q=query,n=index):await owner_collection_page(j,target,f,q,n)
+    async def private_screen():
+        async def settings(j):await data_admin(j,int(target))
+        v.button('Data Administration',settings,0)
+        v.button('Refresh',lambda j:reload(j),0)
+        v.nav(back)
+        await display(i,f'**👥 Participant Collections**\n**{label}**\n🔒 Collection is private.\nRecord the participant’s agreed sharing choice in Data Administration to view it.',v)
+    if not core.collection_access(B.s,i.user.id,target,B.OWNER,B.PEOPLE):return await private_screen()
+    all_rows=core.collection_rows(B.s,i.user.id,target,B.OWNER,B.PEOPLE)
+    channels=await collection_channels(i,all_rows)
+    # Permissions and records can change while the Discord request is in flight.
+    if not permitted(i,'owner_collection'):return await panel_error(i,'Owner only.')
+    if not core.collection_access(B.s,i.user.id,target,B.OWNER,B.PEOPLE):return await private_screen()
+    all_rows=core.collection_rows(B.s,i.user.id,target,B.OWNER,B.PEOPLE)
+    visible_rows=[r for r in all_rows if channels.get(int(r['channel']),False)]
+    matching={r['key'] for r in core.collection_rows(B.s,i.user.id,target,B.OWNER,B.PEOPLE,filter,query)}
+    rows=[r for r in visible_rows if r['key'] in matching]
+    chunk,index,pages=cut_page(rows,index,4)
+    saved=sum(r['kind']=='remember' for r in visible_rows);favorites=sum(r['kind']=='favorite' for r in visible_rows)
+    for title,kind in [('All','all'),('Saved Items','remember'),('Favorites','favorite')]:
+        async def tab(j,kind=kind):await reload(j,kind,query,0)
+        v.button(title,tab,0,discord.ButtonStyle.success if filter==kind else discord.ButtonStyle.primary)
+    async def search(j):
+        async def submit(k,vals):await reload(k,filter,vals[0],0)
+        await j.response.send_modal(Entry(j,'Search collections',[('Question words or pool ID',query,False,False)],submit))
+    async def prev(j):await reload(j,filter,query,index-1)
+    async def nxt(j):await reload(j,filter,query,index+1)
+    v.button('Previous',prev,2,disabled=index==0);v.button('Next',nxt,2,disabled=index+1>=pages)
+    v.button('Search',search,2);v.button('Refresh',lambda j:reload(j),2)
+    v.nav(back)
+    lines=[]
+    for r in chunk:
+        kind='⭐ Favorite' if r['kind']=='favorite' else '🔖 Saved reply' if r['reply'] else '🔖 Saved question'
+        num=core.post_number(B.s,B.s['posts'][r['post']])
+        lines.append(f'**#{num} · {kind}**\n{display_author(trim(r["question"],220))}\n[Open original message](<{B.link(r["reply_record"] or r)}>)')
+    hidden=len(B.s['collections'].get(target,{}))-len(visible_rows)
+    status=f'🔖 Saved: {saved} · ⭐ Favorites: {favorites}\n{len(rows)} results · Page {index+1}/{pages}'
+    if query:status+='\nSearch: '+display_author(trim(query,80))
+    if not lines:
+        lines=['No matching items.' if visible_rows else 'No accessible saved items or favorites.' if hidden else 'Nothing saved or favorited yet.']
+    if hidden:lines.append(f'{hidden} stored item(s) unavailable because their question, reply or channel is no longer accessible.')
+    await display(i,f'**👥 Participant Collections**\n**{label}**\n{status}\n\n'+'\n\n'.join(lines),v)
 
 def owner_review_allowed(i):
     # Management roles, even full-access staff, cannot use this review screen.
@@ -866,6 +942,7 @@ async def reset_confirm(i,selected,back=None):
 
 async def browse(i,name,kind,filter='all',query='',index=0,action='browse',target=None,parent=None,notice=''):
     if not permitted(i,action):return await panel_error(i,'Permission denied.')
+    if kind=='collection' and action=='owner_collection':return await owner_collection_page(i,target or i.user.id,filter,query,index)
     if kind=='pool' and action in ('specific','recycle') and filter=='all':filter='available' if action=='specific' else 'used'
     recovery=await recover_history(i) if kind=='posts' and action=='revisit' else ''
     try:rows=rows_for(i,kind,filter,query,target)
@@ -957,15 +1034,17 @@ async def quick_save_public(i,pid,kind):
     # Public labels cannot differ by viewer; toggle storage and show a fresh private control.
     await i.response.defer(ephemeral=True,thinking=True)
     async with ENTRY_LOCKS.setdefault(panel_key(i),asyncio.Lock()):
-        try:notice=await B.save_collection_item(i,pid,kind,remove=None)
+        try:notice=await B.save_collection_item(i,pid,kind,remove=None,active_only=True)
         except ValueError as e:notice='⚠ '+str(e)
-        text,v=quick_collection_panel(i,pid,notice)
+        text,v=quick_collection_panel(i,pid,notice,active_only=True)
         await finish_fresh_panel(i,text,v)
 
-def quick_collection_panel(i,pid,notice=''):
+def quick_collection_panel(i,pid,notice='',active_only=False):
     p=B.s['posts'].get(pid);v=Panel(i,'personal')
     if not p or not B.participant(i) or not visible(i,p):
         v.nav(row=0);return 'Question unavailable.',v
+    if active_only and core.question_closed(B.s,pid):
+        v.nav(row=0);return 'This question is closed.',v
     # Keep the same two controls (and custom IDs) while toggling; replacing a view
     # on every press drops fast repeat clicks that still reference the old view.
     toggles={}
@@ -976,12 +1055,13 @@ def quick_collection_panel(i,pid,notice=''):
             saved=is_saved(j,pid,kind);item=toggles[kind]
             item.label=remove_label if saved else label
             item.style=discord.ButtonStyle.danger if saved else (discord.ButtonStyle.primary if kind=='remember' else discord.ButtonStyle.success)
+            item.disabled=active_only and core.question_closed(B.s,pid)
     async def reload(j,msg=''):
         current=active_panel(j)
         if current and current[1] is v:
             update_controls(j);await display(j,collection_text(j,msg),v,deferred=j.response.is_done())
         else:
-            text,view=quick_collection_panel(j,pid,msg);await display(j,text,view,deferred=j.response.is_done())
+            text,view=quick_collection_panel(j,pid,msg,active_only=active_only);await display(j,text,view,deferred=j.response.is_done())
     for kind,label,remove_label in [('remember','Save','Unsave'),('favorite','Favorite','Unfavorite')]:
         async def change(j,kind=kind):
             if not j.response.is_done():await j.response.defer(thinking=False)
@@ -989,7 +1069,7 @@ def quick_collection_panel(i,pid,notice=''):
                 current=active_panel(j)
                 # Never replace a newer, unrelated panel with a delayed toggle.
                 if current and current[1] is not v:return
-                try:msg=await B.save_collection_item(j,pid,kind,remove=None)
+                try:msg=await B.save_collection_item(j,pid,kind,remove=None,active_only=active_only)
                 except ValueError as e:msg='⚠ '+str(e)
                 update_controls(j);await display(j,collection_text(j,msg),v,deferred=True)
         v.button(label,change,0);toggles[kind]=v.children[-1]
@@ -1039,7 +1119,8 @@ async def detail(i,name,kind,row,filter='all',query='',index=0,action='browse',t
             v.button('Unfavorite' if favorited else 'Favorite',favorite,1)
             v.button('Unsave' if saved else 'Save',save,1)
         async def view_answers(j):await personal_answer_detail(j,key,back)
-        v.button('My Answers',view_answers,2);act('Undo vote','clear_decline',[key],2)
+        v.button('My Answers',view_answers,2)
+        if not core.question_closed(B.s,key):act('Undo vote','clear_decline',[key],2)
     elif kind=='collection':
         v.add_item(discord.ui.Button(label='Open saved message',url=B.link(r['reply_record'] or r),row=0))
         if action!='owner_collection' and (not target or str(target)==str(i.user.id)):
@@ -1082,6 +1163,7 @@ async def answer_picker(i,name,post,back,index=0,notice='',public=False):
 async def personal_home(i,pid,public=False):
     # Public question interaction must create an ephemeral response, never edit the question.
     if not B.participant(i):return await B.say(i,'Only the two participants can open My Menu.') if public else await panel_error(i,'Only the two participants can open My Menu.')
+    if public and pid in B.s['posts'] and core.question_closed(B.s,pid):return await B.say(i,'This question is closed.')
     r=next((r for r in core.revisit(B.s,i.user.id) if r['message']==pid),None)
     if not r or not visible(i,r):return await B.say(i,'Question history is unavailable.') if public else await panel_error(i,'Question history is unavailable.')
     v=Panel(i,'personal')

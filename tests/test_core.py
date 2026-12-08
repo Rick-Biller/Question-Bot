@@ -183,8 +183,8 @@ class Tests(unittest.TestCase):
         self.setup_skip_mode('both');self.assertEqual(self.click(11),'invalid');self.assertEqual(self.click(9,'skip'),'invalid');self.assertEqual(self.s['skip_events'],[])
     def test_skip_history_search_and_sharing(self):
         self.setup_skip_mode('both');self.click(9);self.s['skip_share']['10']=True;self.click(10);q=self.s['posts']['1']['question'];rows=core.skip_history(self.s,9,q,'10','uncomfortable');self.assertEqual(len(rows),1);self.assertEqual(rows[0]['user'],'10');self.assertEqual(len(core.skip_history(self.s,10)),1);self.assertEqual(core.skip_history(self.s,9,'no such phrase'),[]);self.s['skip_share']['10']=False;self.assertEqual(len(core.skip_history(self.s,9)),1)
-    def test_skip_history_preserved_after_undo_and_replacement(self):
-        self.setup_skip_mode('one');self.click();self.replacement(self.s);core.undo_skip(self.s,1,9);rows=core.skip_history(self.s,9);self.assertEqual([r['action'] for r in rows],['undo','uncomfortable']);self.assertTrue(all(r['replacement']=='2' for r in rows));core.revoke(self.s,9);self.assertEqual(core.skip_history(self.s,9),[])
+    def test_skip_history_preserved_and_undo_blocked_after_replacement(self):
+        self.setup_skip_mode('one');self.click();self.replacement(self.s);self.assertFalse(core.undo_skip(self.s,1,9));rows=core.skip_history(self.s,9);self.assertEqual([r['action'] for r in rows],['uncomfortable']);self.assertTrue(all(r['replacement']=='2' for r in rows));core.revoke(self.s,9);self.assertEqual(core.skip_history(self.s,9),[])
     def test_skip_migration_keeps_old_post_and_settings(self):
         send(self.s,False);self.s['settings'].pop('skip_mode');self.s.pop('skip_events');self.s.pop('skip_share');core.migrate(self.s);self.assertEqual(self.s['settings']['skip_mode'],'one');self.assertEqual(self.click(),'queued');self.assertEqual(len(self.s['skip_events']),1)
     def test_skip_vote_and_logs_persist(self):

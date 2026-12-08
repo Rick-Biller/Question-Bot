@@ -75,6 +75,7 @@ def migrate(s):
             mark_boundary(s,record['channel'],pid)
             mark_reset_boundary(s,record['channel'],pid)
         changed=True
+    if close_superseded_requests(s):changed=True
     if 'skip_mode' not in s['settings']:s['settings']['skip_mode']='one';changed=True
     if s['settings'].get('title')=='💙 Question of the Day':s['settings']['title']='🩷Question of the Day💙';changed=True
     if 'weights' not in s['settings']:s['settings']['weights']=dict(DEFAULT_WEIGHTS);changed=True
@@ -98,6 +99,22 @@ def migrate(s):
             s['seed_revision']=revision;changed=True
     return changed
 
+def active_question_id(s):
+    """Newest committed Discord snowflake, including reset boundaries. Never reopen old posts."""
+    ids=set(s['posts']) | {str(x) for x in s.get('question_boundaries',{}).values()} | {str(x) for x in s.get('reset_boundaries',{}).values()}
+    newest=max(ids,key=int,default=None)
+    return newest if newest in s['posts'] and not s['posts'][newest].get('replaced_by') else None
+
+def question_closed(s,post):
+    return str(post)!=active_question_id(s)
+
+def close_superseded_requests(s):
+    """A newer post ends old voting; never dispatch a stale queued replacement."""
+    active=active_question_id(s);changed=False
+    for pid,p in s['posts'].items():
+        if pid!=active and p.pop('replacement_requested',None):changed=True
+    return changed
+
 def decline(s,post,user,channel):
     p,u=str(post),str(user)
     if p not in s['posts'] or s['posts'][p]['channel']!=str(channel):return False
@@ -113,6 +130,7 @@ def request_replacement(s,post,user,channel,participants=None,action='uncomforta
     people={str(x) for x in participants} if participants is not None else None
     p=s['posts'].get(pid)
     if not p or p['channel']!=str(channel) or (people is not None and uid not in people):return 'invalid'
+    if question_closed(s,pid):return 'replaced' if p.get('replaced_by') else 'unavailable'
     mode=p.get('skip_mode','one')
     if action not in ('uncomfortable','skip','keep') or (action!='uncomfortable' and mode!='vote'):return 'invalid'
     if action=='uncomfortable':
@@ -145,6 +163,7 @@ def action_vote_count(post,participants,kind):
 def vote_postpone(s,post,user,channel,participants,now):
     pid,uid=str(post),str(user);p=s['posts'].get(pid);people={str(x) for x in participants}
     if not p or p['channel']!=str(channel) or uid not in people:return 'invalid'
+    if question_closed(s,pid):return 'unavailable'
     q=s['questions'].get(str(p['qid']))
     if not q or not q['used'] or not q['enabled'] or q['deleted'] or p.get('replacement_requested') or p.get('replaced_by') or p.get('postponed') or s.get('pending'):return 'unavailable'
     if next((k for k,x in reversed(list(s['posts'].items())) if x['qid']==p['qid']),None)!=pid:return 'unavailable'
@@ -179,7 +198,7 @@ def toggle_question_vote(s,post,user,channel,participants,action,now):
     if not p or p['channel']!=str(channel) or uid not in people or action not in ('skip','uncomfortable','postpone'):return 'invalid'
     mode=p.get('skip_mode','one')
     if action=='skip' and mode!='vote':return 'invalid'
-    if vote_locked(s,p):return 'unavailable'
+    if question_closed(s,pid) or vote_locked(s,p):return 'unavailable'
     skip=p.setdefault('skip_votes',{});uncomfortable=p.setdefault('uncomfortable_votes',dict(s['declines'].get(pid,{})))
     prior=p.setdefault('skip_before_uncomfortable',{})
     queued=bool(p.get('replacement_requested') or p.get('postponed'))
@@ -206,6 +225,7 @@ def toggle_question_vote(s,post,user,channel,participants,action,now):
 
 def undo_skip(s,post,user):
     pid,uid=str(post),str(user);p=s['posts'].get(pid,{})
+    if question_closed(s,pid):return False
     changed=clear_decline(s,pid,uid)
     if not p.get('replacement_requested') and not p.get('replaced_by'):
         changed=(p.get('skip_votes',{}).pop(uid,None) is not None) or changed
@@ -239,7 +259,8 @@ def choose_replacement(s,post,rng=random):
     return rng.choice([q for q in pool if q.get('priority',0)==priority])
 
 def next_replacement(s):
-    return next((k for k,p in s['posts'].items() if p.get('replacement_requested') and not p.get('replaced_by')),None)
+    pid=active_question_id(s)
+    return pid if pid and s['posts'][pid].get('replacement_requested') else None
 
 def is_declined(s,post,user):return bool(s.get('declines',{}).get(str(post),{}).get(str(user)))
 
@@ -328,6 +349,7 @@ def post_number(s,post):
     return 1+sum(int(pid)<int(post['message']) for pid in s['posts'])
 
 def commit_post(s,pending,message_id):
+    previous=active_question_id(s)
     q=s['questions'][str(pending['qid'])]; q['used']=True;s['postponed'].pop(str(q['id']),None)
     ensure_post_numbers(s)
     s['post_sequence']+=1
@@ -342,6 +364,8 @@ def commit_post(s,pending,message_id):
             sc.pop('start_now',None);sc['sent']=0;sc['remaining']-=1;sc['due']=(date.fromisoformat(sc['due'])+timedelta(days=1)).isoformat()
             if sc['remaining']<=0:sc['status']='completed';s['notice']='Schedule complete. Open /owner → Schedule → Extend to continue.'
     s['pending']=None
+    close_superseded_requests(s)
+    return previous if previous and question_closed(s,previous) else None
 
 def mark_boundary(s,channel,mid):
     boundaries=s.setdefault('question_boundaries',{});ch=str(channel);mid=str(mid)
@@ -475,6 +499,7 @@ def postpone(s,post,user,channel,participants,days,now):
     if days not in (1,7,14,30,None) or uid not in {str(x) for x in participants} or not p or p['channel']!=str(channel):return 'invalid'
     q=s['questions'].get(str(p['qid']))
     if not q or not q['used'] or not q['enabled'] or q['deleted'] or p.get('replaced_by') or p.get('replacement_requested') or p.get('postponed') or s.get('pending'):return 'unavailable'
+    if question_closed(s,pid):return 'unavailable'
     # Stale posts must not postpone a later recycled occurrence.
     if next((k for k,x in reversed(list(s['posts'].items())) if x['qid']==p['qid']),None)!=pid:return 'unavailable'
     if not choose_replacement(s,pid):return 'exhausted'

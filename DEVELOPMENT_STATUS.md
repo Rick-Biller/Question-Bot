@@ -1,3 +1,20 @@
+# v3.10.0 — Lock completed question posts
+
+- Only the latest successfully committed question is interactive. Scheduled, manual, replacement and reconciled deliveries close the previous question. Test posts and failed deliveries do not close it. All six public controls (or five in non-vote modes) are disabled on closed posts; stale public vote, menu, save and favorite interactions are rejected server-side, including delayed bookmark toggles from the question's private shortcut. Historical votes and counts are retained; queued replacement requests on superseded posts cannot trigger another question. Resetting the newest post does not reopen an older post.
+- Older posts are automatically synchronized using the existing paced maintenance queue on upgrade; the just-completed post is refreshed immediately after successful delivery, with transient edit failures queued for retry. Discord permissions and rate limits can delay visible button changes; state checks already prevent stale interactions. Native Discord replies and reactions are not controlled by bot buttons. Personal history and existing saved-item management through `/menu` remain available, and answer tracking and archive authorization are unchanged.
+- Validation: 391 tests discovered, 390 passed, 1 optional live PostgreSQL test skipped. Nine new passing tests plus one previous expectation updated to disallow undo after closure. Simulated Discord and actual SQLite, not a live deployment. No new variables or database reset.
+
+---
+
+# v3.9.9 — Participant Collections repair
+
+- `/owner` → Participant Collections → View collections now opens a dedicated owner-only participant picker and read-only collection view. The owner's own saved items and favorites require no sharing setting; another participant's collection requires their agreed sharing choice recorded in Data Administration. A private collection stays on a named private-state screen, with a Data Administration shortcut, Refresh and Back. Staff cannot access this view even if given broad permissions.
+- Separate All, Saved Items and Favorites tabs, visible item counts, pagination, search, Refresh, posting numbers and inline original-message links. Distinguishes genuinely empty collections, no search matches and records that cannot be displayed. Resolves missing channel cache entries with bounded Discord lookups; checks guild, View Channel and Read Message History permissions and rechecks sharing after asynchronous lookups. Existing collection records are read directly; no automatic changes to sharing settings, stored items, answers, archives, schedules or questions.
+- The earlier generic browser returned to the owner home on a private collection error and silently excluded uncached channels. The supplied report does not establish why the owner's live collection is empty; this release makes the remaining empty/inaccessible states explicit. If it reports zero stored items despite a successful save, compare the personal collection and owner view after saving a question once.
+- Validation: 382 tests discovered, 381 passed, one optional live PostgreSQL test skipped. Eight new passing tests cover actual save/favorite handler to owner display, SQLite restart, private-state navigation, authorized sharing, filtering, missing channels, revocation during lookup and staff access. Simulated Discord only; live Railway and PostgreSQL verification pending. No new variables or reset.
+
+---
+
 # v3.9.8 — Historical button synchronization and API pacing
 
 - Startup queues only question posts without a matching, durably confirmed component signature. A successful fresh read or edit records the signature in the existing state; newly sent messages use the returned Discord components as their initial signature. Existing posts are verified once and unchanged layouts are not PATCHed. Later vote changes and layout revisions remain eligible for refresh.

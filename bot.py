@@ -93,7 +93,7 @@ def post_body(p):
 def skip_logs_allowed(i):
     return participant(i) and allowed(i,'skip_logs')
 
-async def save_collection_item(i,pid,kind,reply=None,remove=False):
+async def save_collection_item(i,pid,kind,reply=None,remove=False,active_only=False):
     """Private bookmark mutation shared by public shortcuts and private panels."""
     if not participant(i):raise ValueError('Only participants can save items.')
     pid=str(pid);uid=str(i.user.id);reply=str(reply) if reply is not None else None
@@ -104,6 +104,7 @@ async def save_collection_item(i,pid,kind,reply=None,remove=False):
     if not ch.permissions_for(i.user).view_channel:raise ValueError('Question channel unavailable.')
     async with lock:
         if s['posts'].get(pid) is not post:raise ValueError('This question is no longer available.')
+        if active_only and core.question_closed(s,pid):raise ValueError('This question is closed.')
         key=f'{kind}:{pid}:{reply or ""}'
         items=s['collections'].get(uid,{})
         if remove is None:remove=key in items
@@ -118,7 +119,7 @@ async def save_collection_item(i,pid,kind,reply=None,remove=False):
         return 'Saved to your collection.' if kind=='remember' else 'Added to your favorites.'
 
 class DeclineView(discord.ui.View):
-    def __init__(self,mode='vote',preview=False,vote_count=0,closed=False,uncomfortable_count=0,postpone_count=0):
+    def __init__(self,mode='vote',preview=False,vote_count=0,closed=False,uncomfortable_count=0,postpone_count=0,finished=False):
         super().__init__(timeout=None)
         if mode!='vote':
             self.remove_item(self.vote_skip)
@@ -130,6 +131,8 @@ class DeclineView(discord.ui.View):
         self.postpone_button.label=f'Postpone Question ({postpone_count}/{threshold})'
         self.decline_button.disabled=closed
         self.postpone_button.disabled=closed
+        if finished:
+            for item in self.children:item.disabled=True
         if preview:
             async def noop(i):await i.response.defer(thinking=False)
             for item in self.children:
@@ -142,6 +145,7 @@ class DeclineView(discord.ui.View):
     @discord.ui.button(label='🩷My Menu💙',style=discord.ButtonStyle.primary,custom_id='gtk:personal:v1',row=1)
     async def personal_button(self,i:discord.Interaction,button:discord.ui.Button):
         if not participant(i) or not i.message or i.message.author.id!=client.user.id:return await say(i,'Only participants can open question tools.')
+        if core.question_closed(s,i.message.id):return await say(i,'This question is closed.')
         await mobile.personal_home(i,str(i.message.id),public=True)
     @discord.ui.button(label='Postpone Question',style=discord.ButtonStyle.secondary,custom_id='gtk:postpone:v1',row=1)
     async def postpone_button(self,i:discord.Interaction,button:discord.ui.Button):
@@ -164,6 +168,7 @@ class DeclineView(discord.ui.View):
             return await say(i,'Only participants can save bot questions.')
         p=s['posts'].get(str(i.message.id))
         if not p or p['channel']!=str(i.channel_id):return await say(i,'This question is no longer available.')
+        if core.question_closed(s,i.message.id):return await say(i,'This question is closed.')
         await mobile.quick_save_public(i,str(i.message.id),kind)
     async def handle(self,i,action):
         if not participant(i) or not i.message:return await say(i,'Only the two participants can use this button.')
@@ -197,12 +202,13 @@ class UndoDecline(mobile.Panel):
         if not participant(i) or i.user.id!=self.user:return await say(i,'This is not your choice.')
         await i.response.defer(thinking=False)
         async with lock:
+            if core.question_closed(s,self.post):return await say(i,'This question is closed.')
             core.undo_skip(s,self.post,self.user);await persist()
             await refresh_question_view(str(self.post))
         await mobile.display(i,'Vote cleared. Posted replacements stay posted.',mobile.home_view(i,'personal'))
 
 def question_view(p):
-    return DeclineView(p.get('skip_mode','one'),vote_count=core.skip_vote_count(p,PEOPLE),closed=core.vote_locked(s,p),uncomfortable_count=core.action_vote_count(p,PEOPLE,'uncomfortable'),postpone_count=core.action_vote_count(p,PEOPLE,'postpone'))
+    return DeclineView(p.get('skip_mode','one'),vote_count=core.skip_vote_count(p,PEOPLE),closed=core.vote_locked(s,p),uncomfortable_count=core.action_vote_count(p,PEOPLE,'uncomfortable'),postpone_count=core.action_vote_count(p,PEOPLE,'postpone'),finished=core.question_closed(s,p['message']))
 
 def component_signature(rows):
     return [[(c['custom_id'],c.get('label'),int(c['style']),bool(c.get('disabled',False)),
@@ -274,6 +280,7 @@ class LegacyKeepView(discord.ui.View):
     @discord.ui.button(label='Save Reply',style=discord.ButtonStyle.secondary,custom_id='gtk:save:reply:v1',row=1)
     async def old_reply_save(self,i:discord.Interaction,button:discord.ui.Button):
         if not participant(i) or not i.message or i.message.author.id!=client.user.id:return await say(i,'Only participants can use question tools.')
+        if core.question_closed(s,i.message.id):return await say(i,'This question is closed.')
         await mobile.personal_home(i,str(i.message.id),public=True)
 
 
@@ -301,8 +308,8 @@ async def reconcile():
         ok=presentation.matches(m,p)
         if ok:matches.append(m)
     if len(matches)==1:
-        core.commit_post(s,p,matches[0].id);await persist()
-        if p.get('replacement_for'):await refresh_question_view(p['replacement_for'])
+        previous=core.commit_post(s,p,matches[0].id);await persist()
+        if previous:await refresh_question_view(previous)
         view_refresh_queue[str(matches[0].id)]=None
         return True
     return False
@@ -337,8 +344,8 @@ async def deliver_pending(ch,p):
     replacement_for=p.get('replacement_for');scheduled=p['scheduled']
     if getattr(m,'components',None):
         p['button_sync_signature']=repr(component_signature([row.to_dict() for row in m.components]))
-    core.commit_post(s,p,m.id);await persist()
-    if replacement_for:await refresh_question_view(str(replacement_for))
+    previous=core.commit_post(s,p,m.id);await persist()
+    if previous:await refresh_question_view(previous)
     if scheduled or replacement_for:
         try:await record('system','scheduled' if scheduled else 'replacement',{'label':'Daily question posted' if scheduled else 'Replacement question posted','changes':[],'detail':history_repair.delivery_detail(s,m.id)})
         except Exception:logging.exception('Could not save delivery audit')
@@ -346,7 +353,7 @@ async def deliver_pending(ch,p):
 
 async def post_replacement(original):
     p=s['posts'][original]
-    if p.get('replaced_by') or not p.get('replacement_requested'):return
+    if core.question_closed(s,original) or not p.get('replacement_requested'):return
     if not core.choose_replacement(s,original):
         p.pop('replacement_requested',None)
         if p.pop('postponed',False):
@@ -373,7 +380,7 @@ class Client(discord.Client):
         logging.info('Historical button synchronization: %s posts require verification',len(view_refresh_queue))
         await self.tree.sync(guild=discord.Object(id=GUILD));ticker.start();button_refresh.start();history_refresh.start()
     async def on_ready(self):
-        logging.info('Bot v3.9.8 ready; guild=%s question_channel=%s message_content=%s active_question=%s tracking=%s/%s',GUILD,s['settings']['channel'],self.intents.message_content,s.get('question_boundaries',{}).get(str(s['settings']['channel'])) in s['posts'],sum(bool(s['consent'].get(str(u)) and s.get('channel_tracking',{}).get(str(u))) for u in PEOPLE),len(PEOPLE))
+        logging.info('Bot v3.10.0 ready; guild=%s question_channel=%s message_content=%s active_question=%s tracking=%s/%s',GUILD,s['settings']['channel'],self.intents.message_content,s.get('question_boundaries',{}).get(str(s['settings']['channel'])) in s['posts'],sum(bool(s['consent'].get(str(u)) and s.get('channel_tracking',{}).get(str(u))) for u in PEOPLE),len(PEOPLE))
         logging.info('Owner archive status: %s',core.archive.health(s))
         logging.info('Schedule startup: status=%s due=%s remaining=%s time=%s zone=%s pending=%s',s['schedule']['status'],s['schedule']['due'],s['schedule']['remaining'],s['settings']['time'],s['settings']['zone'],bool(s['pending']))
         missing=sum(not bool(s['consent'].get(str(u)) and s.get('channel_tracking',{}).get(str(u))) for u in PEOPLE)
@@ -903,8 +910,8 @@ async def execute(i,a,p,v,nav=None):
                 else:
                     ch=await channel(pending['channel']);m=await ch.fetch_message(int(v[0]));
                     if m.author.id!=client.user.id or not presentation.matches(m,pending):raise ValueError('Message does not match pending post')
-                    core.commit_post(s,pending,m.id);view_refresh_queue[str(m.id)]=None
-                    if pending.get('replacement_for'):view_refresh_queue[str(pending['replacement_for'])]=None
+                    previous=core.commit_post(s,pending,m.id);view_refresh_queue[str(m.id)]=None
+                    if previous:view_refresh_queue[previous]=None
                     out='Recovered.'
             elif a=='browse':
                 change=False;out=page([f"#{q['id']} [{q['category']}] {'USED' if q['used'] else 'AVAILABLE' if q['enabled'] else 'DISABLED'}: {q['question']}" for q in s['questions'].values() if not q['deleted'] and (v[0].lower() in q['question'].lower() or v[0]==str(q['id']))],v[1])
@@ -1026,6 +1033,7 @@ async def execute(i,a,p,v,nav=None):
                         t=s['posts'][r['post']]['question'];t="'"+t if t.startswith(('=','+','-','@')) else t;w.writerow([t,r['post'],r['user'],link(r)])
                     file=attachment('reply-links.csv',stream.getvalue());out='Export contains question and reply links, not intimate or private message text.'
             elif a=='clear_decline':
+                if core.question_closed(s,v[0]):raise ValueError('This question is closed.')
                 core.undo_skip(s,v[0],i.user.id);await persist();await refresh_question_view(v[0]);change=False;out='Vote cleared.'
             elif a=='forget':
                 if v[0]!='DELETE':raise ValueError('Type DELETE')
