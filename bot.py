@@ -1,5 +1,6 @@
 from __future__ import annotations
-import asyncio, io, json, csv, logging, os, re
+import asyncio, io, json, csv, logging, os, re, threading
+import lifecycle
 from datetime import datetime, timezone, timedelta, date
 from zoneinfo import ZoneInfo
 import discord
@@ -13,20 +14,17 @@ from types import SimpleNamespace
 from collections import deque
 from copy import deepcopy
 
-logging.basicConfig(level=logging.INFO,format='%(asctime)s %(levelname)s %(message)s')
+if __name__=='__main__':lifecycle.configure_logging()
 GUILD=int(os.environ['GUILD_ID']); OWNER=int(os.environ['OWNER_ID'])
 PEOPLE={int(x.strip()) for x in os.environ['PARTICIPANT_IDS'].split(',') if x.strip()}
 if len(PEOPLE)!=2:raise RuntimeError('PARTICIPANT_IDS must contain exactly two distinct users')
-store=core.Store(os.getenv('STATE_PATH','state.sqlite3'),os.getenv('DATABASE_URL') or None)
-# Reject an invalid explicitly configured encryption key at startup.
-core.archive.cipher()
-s=store.state; lock=asyncio.Lock(); no_mentions=discord.AllowedMentions.none()
+store=None; s=None; lock=asyncio.Lock(); no_mentions=discord.AllowedMentions.none()
 now=lambda:datetime.now(timezone.utc)
 view_refresh_queue={}  # Ordered, in-memory retry queue; rebuilt from stored posts at startup.
 
 async def persist():
     # All runtime writes are serialized by lock; do not block Discord acknowledgements.
-    await asyncio.to_thread(store.save)
+    await lifecycle.durable_call(store.save)
 
 def allowed(i,permission):
     if i.guild_id!=GUILD:return False
@@ -318,8 +316,10 @@ class Client(discord.Client):
         view_refresh_queue.update(dict.fromkeys(reversed(s['posts'])))
         await self.tree.sync(guild=discord.Object(id=GUILD));ticker.start();button_refresh.start();history_refresh.start()
     async def on_ready(self):
-        logging.info('Bot v3.9.4 ready; guild=%s question_channel=%s message_content=%s active_question=%s tracking=%s/%s',GUILD,s['settings']['channel'],self.intents.message_content,s.get('question_boundaries',{}).get(str(s['settings']['channel'])) in s['posts'],sum(bool(s['consent'].get(str(u)) and s.get('channel_tracking',{}).get(str(u))) for u in PEOPLE),len(PEOPLE))
+        logging.info('Bot v3.9.5 ready; guild=%s question_channel=%s message_content=%s active_question=%s tracking=%s/%s',GUILD,s['settings']['channel'],self.intents.message_content,s.get('question_boundaries',{}).get(str(s['settings']['channel'])) in s['posts'],sum(bool(s['consent'].get(str(u)) and s.get('channel_tracking',{}).get(str(u))) for u in PEOPLE),len(PEOPLE))
         logging.info('Owner archive status: %s',core.archive.health(s))
+        missing=sum(not bool(s['consent'].get(str(u)) and s.get('channel_tracking',{}).get(str(u))) for u in PEOPLE)
+        if missing:logging.info('Automatic answer tracking: %s participant(s) not enabled; owner can record their agreed choice in Data Administration',missing)
     async def on_message(self,m):
         if not m.guild or m.guild.id!=GUILD or m.author.id not in PEOPLE or m.author.bot or getattr(m,'webhook_id',None):return
         if m.type not in (discord.MessageType.default,discord.MessageType.reply):return
@@ -950,8 +950,32 @@ async def execute(i,a,p,v,nav=None):
 
 import sys
 mobile.bind(sys.modules[__name__])
-if __name__=='__main__':
-    try:client.run(os.environ['DISCORD_TOKEN'],log_handler=None)
+def main():
+    global store,s
+    stop=threading.Event()
+    lifecycle.install_shutdown_signals(stop)
+    try:
+        # Validate encryption configuration before acquiring the worker lock.
+        core.archive.cipher()
+        store=core.Store(os.getenv('STATE_PATH','state.sqlite3'),os.getenv('DATABASE_URL') or None,stop=stop)
+        s=store.state
+        asyncio.run(lifecycle.run_client(client,os.environ['DISCORD_TOKEN'],stop,(ticker,button_refresh,history_refresh)))
+    except lifecycle.ShutdownRequested:
+        logging.info('Startup cancelled by shutdown request')
+    except lifecycle.WorkerLockTimeout as e:
+        logging.error('%s',e)
+        return 1
     except discord.PrivilegedIntentsRequired:
-        logging.error('Message Content Intent is required: Developer Portal > Bot > Privileged Gateway Intents > Message Content Intent. Enable, save, and redeploy.')
-        raise
+        logging.exception('Message Content Intent is required: Developer Portal > Bot > Privileged Gateway Intents > Message Content Intent. Enable, save, and redeploy.')
+        return 1
+    except Exception:
+        logging.exception('Question Bot startup or runtime failed')
+        return 1
+    finally:
+        if store is not None:
+            store.close()
+            logging.info('Database connection closed; worker lock released' if store.pg else 'Database connection closed')
+    return 0
+
+if __name__=='__main__':
+    raise SystemExit(main())

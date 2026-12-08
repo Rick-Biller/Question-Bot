@@ -1,5 +1,6 @@
 from __future__ import annotations
-import json, random, re, sqlite3, os, unicodedata
+import json, random, re, sqlite3, os, unicodedata, threading
+import lifecycle
 from pathlib import Path
 from datetime import datetime, timedelta, date, time, timezone
 from zoneinfo import ZoneInfo
@@ -20,25 +21,41 @@ def fresh():
 
 class Store:
     """Single worker; SQLite on durable volume or PostgreSQL with a session advisory lock."""
-    def __init__(self, path='state.sqlite3', url=None):
+    def __init__(self, path='state.sqlite3', url=None, *, stop=None, lock_timeout=120, retry_interval=5):
         self.pg=bool(url)
+        self._db_lock=threading.RLock()
+        self._closed=False
         if self.pg:
             import psycopg
-            self.db=psycopg.connect(url,autocommit=True)
-            if not self.db.execute('SELECT pg_try_advisory_lock(728410625)').fetchone()[0]:raise RuntimeError('Another bot worker owns this database')
+            self.db=psycopg.connect(url,autocommit=True,connect_timeout=10)
         else:
             Path(path).parent.mkdir(parents=True,exist_ok=True)
             self.db=sqlite3.connect(path,isolation_level=None,check_same_thread=False)
-            self.db.execute('PRAGMA journal_mode=WAL')
-        self.db.execute('CREATE TABLE IF NOT EXISTS gtk_state (id INTEGER PRIMARY KEY, payload TEXT NOT NULL)')
-        row=self.db.execute('SELECT payload FROM gtk_state WHERE id=1').fetchone()
-        self.state=json.loads(row[0]) if row else fresh()
-        changed=migrate(self.state)
-        if not row or changed:self.save()
+        try:
+            if self.pg:
+                lifecycle.acquire_worker_lock(self.db,stop=stop,timeout=lock_timeout,interval=retry_interval)
+            else:
+                self.db.execute('PRAGMA journal_mode=WAL')
+            if stop is not None and stop.is_set():raise lifecycle.ShutdownRequested('Shutdown requested before database initialization')
+            self.db.execute('CREATE TABLE IF NOT EXISTS gtk_state (id INTEGER PRIMARY KEY, payload TEXT NOT NULL)')
+            row=self.db.execute('SELECT payload FROM gtk_state WHERE id=1').fetchone()
+            self.state=json.loads(row[0]) if row else fresh()
+            changed=migrate(self.state)
+            if not row or changed:self.save()
+        except BaseException:
+            self.close()
+            raise
     def save(self):
-        p='%s' if self.pg else '?'
-        self.db.execute(f'INSERT INTO gtk_state (id,payload) VALUES (1,{p}) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload',(json.dumps(self.state,ensure_ascii=False),))
-    def close(self):self.db.close()
+        with self._db_lock:
+            if self._closed:raise RuntimeError('Database store is closed')
+            p='%s' if self.pg else '?'
+            self.db.execute(f'INSERT INTO gtk_state (id,payload) VALUES (1,{p}) ON CONFLICT(id) DO UPDATE SET payload=excluded.payload',(json.dumps(self.state,ensure_ascii=False),))
+    def close(self):
+        # Closing the session releases its advisory lock. Never unlock another worker.
+        with self._db_lock:
+            if not self._closed:
+                self.db.close()
+                self._closed=True
 
 def migrate(s):
     """Apply versioned seed changes without overwriting custom edits or post snapshots."""

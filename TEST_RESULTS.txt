@@ -328,8 +328,23 @@ test_postpone_handler_short_feedback_and_queues_once (test_v394.VoteActions.test
 test_public_vote_keeps_open_panel (test_v394.VoteActions.test_public_vote_keeps_open_panel) ... ok
 test_uncomfortable_also_skips_and_distinct_participants (test_v394.VoteActions.test_uncomfortable_also_skips_and_distinct_participants) ... ok
 test_undo_and_revoke_clear_votes (test_v394.VoteActions.test_undo_and_revoke_clear_votes) ... ok
+test_busy_lock_timeout_is_not_success (test_v395.LockTests.test_busy_lock_timeout_is_not_success) ... ok
+test_immediate_lock (test_v395.LockTests.test_immediate_lock) ... ok
+test_real_postgres_session_handoff (test_v395.LockTests.test_real_postgres_session_handoff) ... skipped 'Requires separate test PostgreSQL database'
+test_sql_errors_propagate_instead_of_retrying (test_v395.LockTests.test_sql_errors_propagate_instead_of_retrying) ... ok
+test_sqlite_state_preserved_on_close_and_reopen (test_v395.LockTests.test_sqlite_state_preserved_on_close_and_reopen) ... ok
+test_stop_interrupts_lock_wait (test_v395.LockTests.test_stop_interrupts_lock_wait) ... ok
+test_store_acquires_before_any_state_read_or_write (test_v395.LockTests.test_store_acquires_before_any_state_read_or_write) ... ok
+test_store_closes_if_migration_fails (test_v395.LockTests.test_store_closes_if_migration_fails) ... ok
+test_store_closes_losing_session_without_reading_state (test_v395.LockTests.test_store_closes_losing_session_without_reading_state) ... ok
+test_wait_then_acquire_without_reconnecting (test_v395.LockTests.test_wait_then_acquire_without_reconnecting) ... ok
+test_structured_levels_and_tracebacks_preserved (test_v395.LogTests.test_structured_levels_and_tracebacks_preserved) ... ok
+test_cancelled_write_finishes_before_caller_releases_lock (test_v395.ShutdownTests.test_cancelled_write_finishes_before_caller_releases_lock) ... ok
+test_login_failure_is_not_hidden (test_v395.ShutdownTests.test_login_failure_is_not_hidden) ... ok
+test_preexisting_shutdown_does_not_login (test_v395.ShutdownTests.test_preexisting_shutdown_does_not_login) ... ok
+test_signal_closes_gateway_and_joins_workers (test_v395.ShutdownTests.test_signal_closes_gateway_and_joins_workers) ... ok
 
 ----------------------------------------------------------------------
-Ran 330 tests in 3.268s
+Ran 345 tests in 4.101s
 
-OK
+OK (skipped=1)
