@@ -1,4 +1,0 @@
-discord.py>=2.5,<3
-psycopg[binary]>=3.2,<4
-
-cryptography>=44,<48
