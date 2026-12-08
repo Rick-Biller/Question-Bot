@@ -52,7 +52,7 @@ class Recovery(unittest.IsolatedAsyncioTestCase):
         await m.personal_answer_detail(self.i,self.pid,AsyncMock());v=self.i.screen['view'];self.assertNotIn('Set Up Answers',[x.label for x in v.children]);self.assertIn('Contact the bot owner directly',self.i.screen['content']);await m.automatic_answers_setup(self.i);v=self.i.screen['view'];self.assertIn('existing messages in the current question',self.i.screen['content']);await next(x for x in v.children if x.label=='Continue & Share').callback(self.i);self.b.execute.assert_awaited_once_with(self.i,'privacy','participant',['yes','yes','profile'],nav='Our Answers')
 
     async def test_saved_and_favorite_remain_no_reply_button(self):
-        e=test_v24.env_for(self.s);self.assertEqual([x.label for x in e['DeclineView']().children if x.row==2],['Save / Unsave','Favorite / Unfavorite']);text,v=m.quick_collection_panel(self.i,self.pid);self.assertNotIn('Save Reply',[x.label for x in v.children]);self.assertIn('My Answers',[x.label for x in v.children])
+        e=test_v24.env_for(self.s);self.assertEqual([x.label for x in e['DeclineView']().children if x.row==2],['Save / Unsave','Favorite / Unfavorite']);text,v=m.quick_collection_panel(self.i,self.pid);self.assertNotIn('Save Reply',[x.label for x in v.children]);self.assertEqual([x.label for x in v.children],['Save','Favorite'])
     async def test_scope_persisted_sqlite(self):
         core.enable_channel_answers(self.s,9);self.msg(1235);await self.recover(self.i)
         with tempfile.TemporaryDirectory() as d:

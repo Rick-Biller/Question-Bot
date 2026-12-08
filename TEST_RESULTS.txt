@@ -235,6 +235,14 @@ test_stale_pending_vote_never_posts_another_replacement (test_v3100.QuestionClos
 test_stale_private_bookmark_toggle_rejected_but_history_management_retained (test_v3100.QuestionClosure.test_stale_private_bookmark_toggle_rejected_but_history_management_retained) ... ok
 test_stale_public_bookmark_and_menu_callbacks_rejected (test_v3100.QuestionClosure.test_stale_public_bookmark_and_menu_callbacks_rejected) ... ok
 test_successful_scheduled_or_manual_post_refreshes_previous (test_v3100.QuestionClosure.test_successful_scheduled_or_manual_post_refreshes_previous) ... ok
+test_full_reset_restarts_numbering_and_preserves_boundaries (test_v3101.Numbering.test_full_reset_restarts_numbering_and_preserves_boundaries) ... ok
+test_partial_reset_compacts_with_stable_message_identity (test_v3101.Numbering.test_partial_reset_compacts_with_stable_message_identity) ... ok
+test_upgrade_repairs_empty_previous_reset (test_v3101.Numbering.test_upgrade_repairs_empty_previous_reset) ... ok
+test_upgrade_repairs_old_sequence_and_persists (test_v3101.Numbering.test_upgrade_repairs_old_sequence_and_persists) ... ok
+test_deleted_reply_absent_in_saved_question_view (test_v3101.Screens.test_deleted_reply_absent_in_saved_question_view) ... ok
+test_feedback_titles_status_and_only_two_buttons (test_v3101.Screens.test_feedback_titles_status_and_only_two_buttons) ... ok
+test_owner_collection_exact_inline_link_and_duplicate_kinds (test_v3101.Screens.test_owner_collection_exact_inline_link_and_duplicate_kinds) ... ok
+test_saved_and_favorite_open_same_personal_answers_and_back (test_v3101.Screens.test_saved_and_favorite_open_same_personal_answers_and_back) ... ok
 test_execute_enables_scope_and_persists (test_v32.ProductionRoutes.test_execute_enables_scope_and_persists) ... ok
 test_real_message_handler_indexes_normal_chat_and_excludes_bots (test_v32.ProductionRoutes.test_real_message_handler_indexes_normal_chat_and_excludes_bots) ... ok
 test_existing_test_message_recovers_in_answered_list (test_v32.Recovery.test_existing_test_message_recovers_in_answered_list) ... ok
@@ -293,7 +301,7 @@ test_raw_edit_and_delete_handlers (test_v37.ArchiveUI.test_raw_edit_and_delete_h
 test_database_counter_persists (test_v38.Numbering.test_database_counter_persists) ... ok
 test_exact_post_search (test_v38.Numbering.test_exact_post_search) ... ok
 test_legacy_migration_chronological (test_v38.Numbering.test_legacy_migration_chronological) ... ok
-test_reset_does_not_reuse_number (test_v38.Numbering.test_reset_does_not_reuse_number) ... ok
+test_reset_compacts_numbering (test_v38.Numbering.test_reset_compacts_numbering) ... ok
 test_category_filters_in_both_menus (test_v38.Screens.test_category_filters_in_both_menus) ... ok
 test_flagged_question_preview_and_privacy_cleanup (test_v38.Screens.test_flagged_question_preview_and_privacy_cleanup) ... ok
 test_own_direct_reply_inline_and_other_permission (test_v38.Screens.test_own_direct_reply_inline_and_other_permission) ... ok
@@ -391,6 +399,6 @@ test_staff_with_all_permissions_cannot_view_owner_collections (test_v399.Partici
 test_uncached_channel_is_fetched_and_verified (test_v399.ParticipantCollections.test_uncached_channel_is_fetched_and_verified) ... ok
 
 ----------------------------------------------------------------------
-Ran 391 tests in 4.197s
+Ran 399 tests in 4.320s
 
 OK (skipped=1)

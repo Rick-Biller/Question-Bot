@@ -380,7 +380,7 @@ class Client(discord.Client):
         logging.info('Historical button synchronization: %s posts require verification',len(view_refresh_queue))
         await self.tree.sync(guild=discord.Object(id=GUILD));ticker.start();button_refresh.start();history_refresh.start()
     async def on_ready(self):
-        logging.info('Bot v3.10.0 ready; guild=%s question_channel=%s message_content=%s active_question=%s tracking=%s/%s',GUILD,s['settings']['channel'],self.intents.message_content,s.get('question_boundaries',{}).get(str(s['settings']['channel'])) in s['posts'],sum(bool(s['consent'].get(str(u)) and s.get('channel_tracking',{}).get(str(u))) for u in PEOPLE),len(PEOPLE))
+        logging.info('Bot v3.10.1 ready; guild=%s question_channel=%s message_content=%s active_question=%s tracking=%s/%s',GUILD,s['settings']['channel'],self.intents.message_content,s.get('question_boundaries',{}).get(str(s['settings']['channel'])) in s['posts'],sum(bool(s['consent'].get(str(u)) and s.get('channel_tracking',{}).get(str(u))) for u in PEOPLE),len(PEOPLE))
         logging.info('Owner archive status: %s',core.archive.health(s))
         logging.info('Schedule startup: status=%s due=%s remaining=%s time=%s zone=%s pending=%s',s['schedule']['status'],s['schedule']['due'],s['schedule']['remaining'],s['settings']['time'],s['settings']['zone'],bool(s['pending']))
         missing=sum(not bool(s['consent'].get(str(u)) and s.get('channel_tracking',{}).get(str(u))) for u in PEOPLE)

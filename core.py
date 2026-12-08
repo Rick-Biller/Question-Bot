@@ -328,12 +328,12 @@ def start(s,days,now,immediate=False):
         s['schedule']['start_now']=True
 
 def ensure_post_numbers(s):
-    """Backfill existing posts in chronological order; never reuse assigned numbers."""
-    posts=s['posts'];original=s.get('post_sequence');counter=max([int(original or 0)]+[int(p.get('post_number',0)) for p in posts.values()]);changed=False
-    for _,p in sorted(posts.items(),key=lambda pair:int(pair[0])):
-        if not p.get('post_number'):
-            counter+=1;p['post_number']=counter;changed=True
-    if original!=counter:s['post_sequence']=counter;changed=True
+    """Number surviving posts chronologically; resets remove gaps, not message identities."""
+    posts=s['posts'];changed=False
+    for number,(_,p) in enumerate(sorted(posts.items(),key=lambda pair:int(pair[0])),1):
+        if p.get('post_number')!=number:
+            p['post_number']=number;changed=True
+    if s.get('post_sequence')!=len(posts):s['post_sequence']=len(posts);changed=True
     return changed
 
 def post_matches(s,post,query):
@@ -547,6 +547,7 @@ def reset_questions(s,targets=None):
         s['postponed'].pop(key,None);s['questions'][key]['used']=False
     if chosen and not s['posts']:
         s['schedule']['counts']={};s['schedule']['last']=None
+    if chosen:ensure_post_numbers(s)
     skipped=len(blocked) if requested is None else len(requested-set(chosen))
     return chosen,skipped
 
@@ -570,7 +571,7 @@ def collection_rows(s,viewer,target,owner,participants,kind='all',query=''):
     out=[]
     for key,r in reversed(list(s['collections'].get(str(target),{}).items())):
         p=s['posts'].get(r['post'])
-        if not p or (kind!='all' and kind!=r['kind']) or (query.casefold() not in p['question'].casefold() and query!=str(p['qid'])):continue
+        if not p or (kind!='all' and kind!=r['kind']) or not post_matches(s,p,query):continue
         reply=s['replies'].get(r['reply']) if r['reply'] else None
         if r['reply'] and (not reply or not s['consent'].get(reply['user']) or (reply['user']!=str(viewer) and not s['share'].get(reply['user']))):continue
         out.append({**r,'key':key,'question':p['question'],'qid':p['qid'],'channel':p['channel'],'message':r['post'],'reply_record':reply})

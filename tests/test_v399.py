@@ -24,7 +24,7 @@ class ParticipantCollections(unittest.IsolatedAsyncioTestCase):
         self.assertIn(self.s['posts']['1234']['question'],self.screen()['content'])
         self.assertIn('https://discord.com/channels/1/123/1234',self.screen()['content'])
         await self.press('Favorites');self.assertIn('1 results',self.screen()['content']);self.assertNotIn('Saved question**',self.screen()['content'])
-        await self.press('Saved Items');self.assertIn('Saved question**',self.screen()['content']);self.assertNotIn('Favorite**',self.screen()['content'])
+        await self.press('Saved Items');self.assertIn('Saved question**',self.screen()['content']);self.assertNotIn('Favorited question**',self.screen()['content'])
     async def test_own_collection_survives_database_restart(self):
         await self.b.save_collection_item(self.i,'1234','remember',remove=None)
         with tempfile.TemporaryDirectory() as d:

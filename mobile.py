@@ -633,7 +633,7 @@ async def owner_collection_page(i,target,filter='all',query='',index=0):
         v.button(title,tab,0,discord.ButtonStyle.success if filter==kind else discord.ButtonStyle.primary)
     async def search(j):
         async def submit(k,vals):await reload(k,filter,vals[0],0)
-        await j.response.send_modal(Entry(j,'Search collections',[('Question words or pool ID',query,False,False)],submit))
+        await j.response.send_modal(Entry(j,'Search collections',[('Question words, #number or pool:ID',query,False,False)],submit))
     async def prev(j):await reload(j,filter,query,index-1)
     async def nxt(j):await reload(j,filter,query,index+1)
     v.button('Previous',prev,2,disabled=index==0);v.button('Next',nxt,2,disabled=index+1>=pages)
@@ -641,9 +641,9 @@ async def owner_collection_page(i,target,filter='all',query='',index=0):
     v.nav(back)
     lines=[]
     for r in chunk:
-        kind='⭐ Favorite' if r['kind']=='favorite' else '🔖 Saved reply' if r['reply'] else '🔖 Saved question'
+        kind='⭐ Favorited question' if r['kind']=='favorite' else '🔖 Saved reply' if r['reply'] else '🔖 Saved question'
         num=core.post_number(B.s,B.s['posts'][r['post']])
-        lines.append(f'**#{num} · {kind}**\n{display_author(trim(r["question"],220))}\n[Open original message](<{B.link(r["reply_record"] or r)}>)')
+        lines.append(f'**#{num} · {kind}** ([Open original message](<{B.link(r["reply_record"] or r)}>))\n{display_author(trim(r["question"],220))}')
     hidden=len(B.s['collections'].get(target,{}))-len(visible_rows)
     status=f'🔖 Saved: {saved} · ⭐ Favorites: {favorites}\n{len(rows)} results · Page {index+1}/{pages}'
     if query:status+='\nSearch: '+display_author(trim(query,80))
@@ -937,7 +937,7 @@ async def reset_confirm(i,selected,back=None):
     targets=tuple(q for q in eligible if selected is None or q in selected)
     if not targets:return await reset_menu(i)
     # Freeze the selection at confirmation; a new daily post is never reset accidentally.
-    label=f'**Reset {len(targets)} Question(s)?**\nThis permanently clears their bot posts, saved references, tracked answers, skip/vote history and progress. Bot messages are queued for deletion; participant messages remain. Enabled questions return to the pool. Schedule dates and remaining days stay unchanged.'
+    label=f'**Reset {len(targets)} Question(s)?**\nThis permanently clears their bot posts, saved references, tracked answers, skip/vote history and progress. Remaining question numbers are compacted; a full reset starts at #1. Bot messages are queued for deletion; participant messages remain. Enabled questions return to the pool. Schedule dates and remaining days stay unchanged.'
     await confirm(i,'Questions','recycle',[','.join(targets),'CONFIRM'],label,back or reset_menu)
 
 async def browse(i,name,kind,filter='all',query='',index=0,action='browse',target=None,parent=None,notice=''):
@@ -964,7 +964,7 @@ async def browse(i,name,kind,filter='all',query='',index=0,action='browse',targe
         async def refresh(j,msg):await browse(j,name,kind,filter,query,index,action,target,parent,notice=msg)
         for n,(key,_,_,record) in enumerate(chunk):
             async def open_item(j,key=key):await choose(j,key)
-            num=core.post_number(B.s,record) if kind=='posts' else n+1
+            num=core.post_number(B.s,record) if kind=='posts' else core.post_number(B.s,B.s['posts'][record['post']]) if own_collection else n+1
             if shortcuts and filter=='answered':
                 async def open_answers(j,key=key):await personal_answer_detail(j,key,reload)
                 v.button(f'My Answers {num}',open_answers,n)
@@ -978,7 +978,7 @@ async def browse(i,name,kind,filter='all',query='',index=0,action='browse',targe
             else:
                 async def remove(j,record=record):
                     await collection_change(j,record['post'],record['kind'],refresh,reply=record['reply'],remove=True)
-                v.button(f'Remove {n+1}',remove,n,discord.ButtonStyle.danger)
+                v.button(f'Remove {num}',remove,n,discord.ButtonStyle.danger)
     else:v.choices([(f'Open question {core.post_number(B.s,r[3]) if kind=="posts" else n+1}',r[0],False) for n,r in enumerate(chunk)],choose,columns=2)
     filters={'pool':[('All','all'),('Available','available'),('Used','used'),('Disabled','disabled')]+[(l,k) for k,l in CATS.items()], 'posts':[(x.title(),x) for x in ('all','answered','unanswered','uncomfortable','replaced','postponed','unknown')], 'collection':[(x.title(),x) for x in ('all','remember','favorite')], 'skip':[('All actions','all'),('Uncomfortable','uncomfortable'),('Vote skip','vote_skip'),('Postpone','postpone'),('Vote keep','vote_keep'),('Undo','undo')] }[kind]
     async def pick_filter(j,f):await reload(j,f,query,0)
@@ -1010,7 +1010,7 @@ async def browse(i,name,kind,filter='all',query='',index=0,action='browse',targe
         v.button('Bulk recycle',bulk,3)
         async def all_recycle(j):await confirm(j,name,'recycle',['ALL','CONFIRM'],'Permanently clear all posted question records, associated saved references and tracked history? Bot messages will be queued for deletion.')
         v.button('Recycle all',all_recycle,3)
-    v.nav(parent or (lambda j:personal_area(j,'saved' if name=='Collections' else 'questions')) if name in PERSONAL_GROUPS else parent or (lambda j:section(j,name)));body='\n'.join(f'**{core.post_number(B.s,r[3]) if kind=="posts" else n+1}.** {trim(r[1],250)}\n  {r[2]}' for n,r in enumerate(chunk)) or 'No matching questions.'
+    v.nav(parent or (lambda j:personal_area(j,'saved' if name=='Collections' else 'questions')) if name in PERSONAL_GROUPS else parent or (lambda j:section(j,name)));body='\n'.join(f'**{core.post_number(B.s,r[3]) if kind=="posts" else core.post_number(B.s,B.s['posts'][r[3]['post']]) if own_collection else n+1}.** {trim(r[1],250)}\n  {r[2]}' for n,r in enumerate(chunk)) or 'No matching questions.'
     hint='\nUse the matching numbered Save or Favorite button.' if shortcuts and rows else '\nTap Remove to remove a saved item.' if own_collection else ''
     if kind=='posts' and action=='revisit' and not B.s.get('answer_recovery',{}).get(str(i.user.id)):
         hint+='\nAutomatic answers are not active. Contact the bot owner directly.'
@@ -1036,10 +1036,10 @@ async def quick_save_public(i,pid,kind):
     async with ENTRY_LOCKS.setdefault(panel_key(i),asyncio.Lock()):
         try:notice=await B.save_collection_item(i,pid,kind,remove=None,active_only=True)
         except ValueError as e:notice='⚠ '+str(e)
-        text,v=quick_collection_panel(i,pid,notice,active_only=True)
+        text,v=quick_collection_panel(i,pid,notice,active_only=True,last_kind=kind)
         await finish_fresh_panel(i,text,v)
 
-def quick_collection_panel(i,pid,notice='',active_only=False):
+def quick_collection_panel(i,pid,notice='',active_only=False,last_kind=None):
     p=B.s['posts'].get(pid);v=Panel(i,'personal')
     if not p or not B.participant(i) or not visible(i,p):
         v.nav(row=0);return 'Question unavailable.',v
@@ -1048,20 +1048,16 @@ def quick_collection_panel(i,pid,notice='',active_only=False):
     # Keep the same two controls (and custom IDs) while toggling; replacing a view
     # on every press drops fast repeat clicks that still reference the old view.
     toggles={}
-    def collection_text(j,msg=''):
-        return '**Save & Favorite**\n'+trim(p['question'],500)+'\n'+('🔖 Saved' if is_saved(j,pid,'remember') else 'Not saved')+' · '+('⭐ Favorited' if is_saved(j,pid,'favorite') else 'Not favorited')+('\n\n'+msg if msg else '')
+    def collection_text(j,msg='',kind=last_kind):
+        saved=is_saved(j,pid,'remember');favorite=is_saved(j,pid,'favorite')
+        title=('Saved' if saved else 'Unsaved') if kind=='remember' else ('Favorited' if favorite else 'Unfavorited') if kind=='favorite' else 'Save & Favorite'
+        return f'**{title}**\n\n'+trim(p['question'],500)+'\n\n'+('🔖 Saved' if saved else '🔖 Not saved')+' · '+('⭐ Favorited' if favorite else '⭐ Not favorited')+('\n\n'+msg if msg.startswith('⚠') else '')
     def update_controls(j):
         for kind,label,remove_label in [('remember','Save','Unsave'),('favorite','Favorite','Unfavorite')]:
             saved=is_saved(j,pid,kind);item=toggles[kind]
             item.label=remove_label if saved else label
             item.style=discord.ButtonStyle.danger if saved else (discord.ButtonStyle.primary if kind=='remember' else discord.ButtonStyle.success)
             item.disabled=active_only and core.question_closed(B.s,pid)
-    async def reload(j,msg=''):
-        current=active_panel(j)
-        if current and current[1] is v:
-            update_controls(j);await display(j,collection_text(j,msg),v,deferred=j.response.is_done())
-        else:
-            text,view=quick_collection_panel(j,pid,msg,active_only=active_only);await display(j,text,view,deferred=j.response.is_done())
     for kind,label,remove_label in [('remember','Save','Unsave'),('favorite','Favorite','Unfavorite')]:
         async def change(j,kind=kind):
             if not j.response.is_done():await j.response.defer(thinking=False)
@@ -1071,14 +1067,9 @@ def quick_collection_panel(i,pid,notice='',active_only=False):
                 if current and current[1] is not v:return
                 try:msg=await B.save_collection_item(j,pid,kind,remove=None,active_only=active_only)
                 except ValueError as e:msg='⚠ '+str(e)
-                update_controls(j);await display(j,collection_text(j,msg),v,deferred=True)
+                update_controls(j);await display(j,collection_text(j,msg,kind),v,deferred=True)
         v.button(label,change,0);toggles[kind]=v.children[-1]
     update_controls(i)
-    async def saved_list(j):await browse(j,'Collections','collection','remember',action='collection',parent=reload)
-    async def favorites(j):await browse(j,'Collections','collection','favorite',action='collection',parent=reload)
-    async def my_answers(j):await personal_answer_detail(j,pid,reload)
-    v.button('My Answers',my_answers,1);v.button('Saved Items',saved_list,2);v.button('My Favorites',favorites,2)
-    v.nav(row=3)
     return collection_text(i,notice),v
 
 async def detail(i,name,kind,row,filter='all',query='',index=0,action='browse',target=None,public=False,parent=None,back_override=None):
@@ -1110,7 +1101,7 @@ async def detail(i,name,kind,row,filter='all',query='',index=0,action='browse',t
         v.add_item(discord.ui.Button(label='Open question / reply',url=B.link(r),row=0))
         async def toggle_item(j,kind,remove):
             async def refresh(k,notice):
-                text,view=quick_collection_panel(k,key,notice);await display(k,text,view,deferred=True)
+                text,view=quick_collection_panel(k,key,notice,last_kind=kind);await display(k,text,view,deferred=True)
             await collection_change(j,key,kind,refresh,remove=remove)
         if permitted(i,'bookmark'):
             favorited=is_saved(i,key,'favorite');saved=is_saved(i,key,'remember')
@@ -1122,12 +1113,13 @@ async def detail(i,name,kind,row,filter='all',query='',index=0,action='browse',t
         v.button('My Answers',view_answers,2)
         if not core.question_closed(B.s,key):act('Undo vote','clear_decline',[key],2)
     elif kind=='collection':
-        v.add_item(discord.ui.Button(label='Open saved message',url=B.link(r['reply_record'] or r),row=0))
+        # Resolve the selected record again; never show another participant's answers
+        # from a personal saved-item screen. Reuse the same history renderer and links.
         if action!='owner_collection' and (not target or str(target)==str(i.user.id)):
-            async def remove(j):
-                async def refresh(k,notice):await browse(k,name,kind,filter,query,index,action,target,parent,notice=notice)
-                await collection_change(j,r['post'],r['kind'],refresh,reply=r['reply'],remove=True)
-            v.button('Remove',remove,1)
+            fresh=next((item for item in core.collection_rows(B.s,i.user.id,i.user.id,B.OWNER,B.PEOPLE) if item['key']==key),None)
+            if not fresh:return await back(i)
+            return await personal_answer_detail(i,fresh['post'],back)
+        return await back(i)
     elif kind=='skip':
         body+=f"\nPressed by <@{r['user']}>\n{r['at'][:19]} UTC · {'Replaced' if r['replacement'] else 'Not replaced'}"
         v.add_item(discord.ui.Button(label='Open original question',url=B.link({'channel':r['channel'],'message':r['post']}),row=0))

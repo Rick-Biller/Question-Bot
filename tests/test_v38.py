@@ -15,9 +15,9 @@ class Numbering(unittest.TestCase):
         self.assertTrue(core.migrate(self.s))
         self.assertEqual([p['post_number'] for p in core.revisit(self.s,9)],[3,2,1])
         self.assertFalse(core.ensure_post_numbers(self.s))
-    def test_reset_does_not_reuse_number(self):
+    def test_reset_compacts_numbering(self):
         core.reset_questions(self.s,[self.s['posts']['200']['qid']]);self.f.post(400,1)
-        self.assertEqual([p['post_number'] for p in core.revisit(self.s,9)],[4,3,1])
+        self.assertEqual([p['post_number'] for p in core.revisit(self.s,9)],[3,2,1])
     def test_exact_post_search(self):
         self.assertEqual([p['message'] for p in core.revisit(self.s,9,query='#2')],['200'])
         qid=self.s['posts']['300']['qid'];self.assertEqual([p['message'] for p in core.revisit(self.s,9,query=f'pool:{qid}')],['300'])
